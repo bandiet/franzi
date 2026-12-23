@@ -1,37 +1,46 @@
 #!/usr/bin/env python3
-"""Build the website: content/ + photos/ + src/  ->  docs/
+"""Build the website: content/ + photos/ + films/ + src/  ->  docs/
 
     python3 tools/build.py              public site in docs/
     python3 tools/build.py --private    local preview in preview/, includes photos/private/
 
-Needs Python 3.10+ and Pillow 11.3+ (AVIF):  pip install --upgrade pillow
+Needs Python 3.12+ and Pillow 11.3+ (AVIF):  pip install --upgrade pillow
 
-The design idea: every photo lights the page around it. The build samples the outer edge of a photo from
-top to bottom and turns it into a CSS gradient, so the sky, the horizon and the ground of the photo run on
-across the whole screen while the photo itself stays complete and sharp.
+Every page is plain HTML that also works without JavaScript. src/site.js adds the movement on all pages,
+src/journey.js the walk on the nature page. Photos can be replaced by larger ones under the same name at any
+time: all positions in content/ and tools/layers.py are shares of the picture, not pixels.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import calendar
 import datetime as dt
 import hashlib
 import html
+import io
 import json
 import re
-import shutil
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageDraw, features
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import layers  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC, PHOTOS, CACHE = ROOT / "src", ROOT / "photos", ROOT / ".cache"
-WIDTHS = (480, 900, 1440, 2048)  # never larger than the original
-AVIF_QUALITY, JPEG_QUALITY, JPEG_WIDTH = 62, 82, 1200
-PAPER, INK, NIGHT = "#f4f2f7", "#15172d", "#000000"
+SRC, PHOTOS, FILMS, CACHE = ROOT / "src", ROOT / "photos", ROOT / "films", ROOT / ".cache"
+WIDTHS = (640, 1080, 1440, 2160, 2880)  # never larger than the original
+AVIF_QUALITY, LAYER_QUALITY, JPEG_QUALITY, JPEG_WIDTH = 60, 66, 82, 1200
+PAPER = "#f4f2f7"
 MONTHS = "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split()
+# the only inline script, allowed by its hash: tells the styles that scripts run, and whether the visitor wants less movement
+START = ('{let c=document.documentElement.classList,s;try{s=sessionStorage.still}catch{}c.add("js");'
+         'if(s?s=="1":matchMedia("(prefers-reduced-motion:reduce)").matches)c.add("still")}')
+FONT = "https://fonts.googleapis.com/css2?family=Ysabeau:ital,wght@0,200..700;1,200..700&display=swap"
 esc = html.escape
 
 
@@ -45,28 +54,8 @@ def hexa(c):
     return "#" + "".join(f"{max(0, min(255, round(v))):02x}" for v in c)
 
 
-def _lin(v):
-    v /= 255
-    return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
-
-
-def _gam(v):
-    v = max(0, min(1, v))
-    return 255 * (12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)
-
-
-def luminance(h):
-    r, g, b = map(_lin, rgb(h))
-    return .2126 * r + .7152 * g + .0722 * b
-
-
-def contrast(a, b):
-    x, y = sorted((luminance(a), luminance(b)), reverse=True)
-    return (x + .05) / (y + .05)
-
-
 def to_oklab(h):
-    r, g, b = map(_lin, rgb(h))
+    r, g, b = ((v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for v in (c / 255 for c in rgb(h)))
     l = (.4122214708 * r + .5363325363 * g + .0514459929 * b) ** (1 / 3)
     m = (.2119034982 * r + .6806995451 * g + .1073969566 * b) ** (1 / 3)
     s = (.0883024619 * r + .2817188376 * g + .6299787005 * b) ** (1 / 3)
@@ -79,406 +68,395 @@ def from_oklab(c):
     L, a, b = c
     l, m, s = ((L + .3963377774 * a + .2158037573 * b) ** 3, (L - .1055613458 * a - .0638541728 * b) ** 3,
                (L - .0894841775 * a - 1.2914855480 * b) ** 3)
-    return hexa(map(_gam, (4.0767416621 * l - 3.3077115913 * m + .2309699292 * s,
-                           -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
-                           -.0041960863 * l - .7034186147 * m + 1.7076147010 * s)))
+    gam = lambda v: 255 * (12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055)
+    return hexa(gam(max(0, min(1, v))) for v in (4.0767416621 * l - 3.3077115913 * m + .2309699292 * s,
+                                                 -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
+                                                 -.0041960863 * l - .7034186147 * m + 1.7076147010 * s))
 
 
 def mix(a, b, t):
     """Perceptually even mix of two colours, t = share of b."""
-    x, y = to_oklab(a), to_oklab(b)
-    return from_oklab([p + (q - p) * t for p, q in zip(x, y)])
-
-
-def blend(*colours, steps=7):
-    """Smooth gradient through several colours: a Catmull-Rom curve in OKLab, so nothing turns grey or shows a seam."""
-    p = [to_oklab(c) for c in colours]
-    p = [p[0], *p, p[-1]]
-    out = []
-    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
-        for i in range(steps):
-            u = i / steps
-            out.append(from_oklab([.5 * (2 * y + (z - x) * u + (2 * x - 5 * y + 4 * z - w) * u * u + (3 * y - x - 3 * z + w) * u ** 3)
-                                   for x, y, z, w in zip(a, b, c, d)]))
-    return "linear-gradient(" + ",".join(out + [colours[-1]]) + ")"
-
-
-def silhouette(h, light=.2):
-    """A near-black that keeps a trace of the colour behind it."""
-    L, a, b = to_oklab(h)
-    return from_oklab((light, a * .45, b * .45))
-
-
-def readable(bg, *options, least=4.5):
-    """First option that is readable on every colour in bg, otherwise the one with the most contrast."""
-    worst = {c: min(contrast(c, b) for b in bg) for c in options}
-    return next((c for c in options if worst[c] >= least), max(worst, key=worst.get))
+    return from_oklab([p + (q - p) * t for p, q in zip(to_oklab(a), to_oklab(b))])
 
 
 # ---------------------------------------------------------------- photos
 
-ROWS = 240
+def widths_for(w):
+    return sorted({min(x, w) for x in WIDTHS})
 
 
-def edge_rows(im, side):
-    """The outer edge of a photo as 240 rows: (average colour, colour of the brighter part)."""
-    w, h = im.size
-    share = .10
-    box = {"left": (0, 0, round(w * share), h), "right": (round(w * (1 - share)), 0, w, h), "all": (0, 0, w, h)}[side]
-    n = 24
-    small = im.crop(box).resize((n, ROWS), Image.Resampling.BOX)
-    pixels, rows = list(small.getdata()), []
-    for y in range(ROWS):
-        row = sorted(pixels[y * n:(y + 1) * n], key=lambda p: .21 * p[0] + .72 * p[1] + .07 * p[2])
-        rows.append((average(row), average(row[round(n * .55):round(n * .9)])))
-    return rows
+def tint(im):
+    """The most colourful of six even bands: the light of the photo, for the wall it hangs on."""
+    small = im.resize((1, 6), Image.Resampling.BOX)
+    return max((hexa(small.getpixel((0, y))) for y in range(6)), key=lambda h: abs(to_oklab(h)[1]) + abs(to_oklab(h)[2]))
 
 
-def average(colours):
-    return tuple(sum(c[k] for c in colours) / len(colours) for k in range(3))
+def signed(credit):
+    exif = Image.Exif()
+    exif[0x013B], exif[0x8298] = credit, f"(c) {credit}"  # Artist, Copyright
+    return exif
 
 
-def even_light(rows, stops, which=0):
-    """Evenly spaced colours from top to bottom, close to the photo."""
-    reach = max(1, ROWS // stops // 2)
-    centres = [i * (ROWS - 1) / (stops - 1) for i in range(stops)]
-    return [hexa(average([rows[y][which] for y in range(max(0, round(c - reach)), min(ROWS, round(c + reach) + 1))])) for c in centres]
-
-
-def near_light(rows, line=0, stops=40):
-    """The detailed light right beside a photo. Above the horizon it ignores leaves and branches."""
-    cut = round(line * ROWS)
-    return even_light([(r[1], r[1]) if y < cut else (r[0], r[0]) for y, r in enumerate(rows)], stops)
-
-
-def calm_light(rows, line, top=None, bottom=None, sky=7, ground=7):
-    """The same light without the streaks: wide averages above and below the horizon that never mix across it.
-
-    Returns [(position 0..1, colour)]. The sky uses the brighter part of each row, so leaves in front of it do not count."""
-    out = []
-    for start, end, stops, which in ((0, line - .008, sky, 1), (line + .014, 1, ground, 0)):
-        step = (end - start) / (stops - 1)
-        for i in range(stops):
-            c = start + step * i
-            lo, hi = max(start, c - step * .8), min(end, c + step * .8)
-            part = rows[round(lo * (ROWS - 1)):round(hi * (ROWS - 1)) + 1]
-            out.append((c, hexa(average([r[which] for r in part]))))
-    if top:
-        out[0] = (0, top)
-    if bottom:
-        out[-1] = (1, bottom)
-    return out
-
-
-def at(light, lo, hi, n=8):
-    """Colours of a calm light between two positions, for contrast checks."""
-    found = []
-    for i in range(n):
-        p = lo + (hi - lo) * i / (n - 1)
-        after = next((k for k, (x, _) in enumerate(light) if x >= p), len(light) - 1)
-        (x0, c0), (x1, c1) = light[max(0, after - 1)], light[after]
-        found.append(mix(c0, c1, 0 if x1 == x0 else max(0, min(1, (p - x0) / (x1 - x0)))))
-    return found
-
-
-def placed(light):
-    return "linear-gradient(" + ",".join(f"{c} {p * 100:.1f}%" for p, c in light) + ")"
-
-
-def gradient(colours, angle=""):
-    return f"linear-gradient({angle}{',' if angle else ''}{','.join(colours)})"
-
-
-def measure(im):
-    left, right, whole = edge_rows(im, "left"), edge_rows(im, "right"), edge_rows(im, "all")
-    band = lambda a, b, which: hexa(average([r[which] for r in whole[round(a * ROWS):round(b * ROWS)]]))
-    pixels = sorted(im.resize((48, 64), Image.Resampling.BOX).getdata(), key=lambda p: .21 * p[0] + .72 * p[1] + .07 * p[2])
-    return {"rowsLeft": left, "rowsRight": right, "mean": even_light(whole, 6), "left": even_light(left, 22), "right": even_light(right, 22),
-            "top": band(0, .05, 1), "bottom": band(.95, 1, 0), "glow": hexa(average(pixels[-92:]))}
+def cache_key(*parts):
+    return hashlib.sha1(b"|".join(p if isinstance(p, bytes) else repr(p).encode() for p in parts)).hexdigest()[:16]
 
 
 def export(job):
     """Write all web sizes of one photo. Cached, so an unchanged photo is not encoded again."""
     source, name, credit = job
     source = Path(source)
-    key = hashlib.sha1(source.read_bytes() + repr((WIDTHS, AVIF_QUALITY, JPEG_QUALITY, JPEG_WIDTH, credit)).encode()).hexdigest()[:16]
-    store = CACHE / f"{name}-{key}"
+    store = CACHE / f"{name}-{cache_key(source.read_bytes(), WIDTHS, AVIF_QUALITY, JPEG_QUALITY, JPEG_WIDTH, credit)}"
     im = Image.open(source).convert("RGB")
     w, h = im.size
-    widths = sorted({min(x, w) for x in WIDTHS})
     if not (store / "done").exists():
         store.mkdir(parents=True, exist_ok=True)
-        exif = Image.Exif()
-        exif[0x013B], exif[0x8298] = credit, f"(c) {credit}"  # Artist, Copyright
-        for x in widths:
+        for x in widths_for(w):
             small = im if x == w else im.resize((x, round(h * x / w)), Image.Resampling.LANCZOS)
-            small.save(store / f"{name}-{x}.avif", quality=AVIF_QUALITY, speed=5, exif=exif)
+            small.save(store / f"{name}-{x}.avif", quality=AVIF_QUALITY, speed=5, exif=signed(credit))
         x = min(JPEG_WIDTH, w)
         im.resize((x, round(h * x / w)), Image.Resampling.LANCZOS).save(
-            store / f"{name}.jpg", quality=JPEG_QUALITY, optimize=True, progressive=True, exif=exif)
+            store / f"{name}.jpg", quality=JPEG_QUALITY, optimize=True, progressive=True, exif=signed(credit))
         (store / "done").touch()
-    return name, str(store), {"w": w, "h": h, "widths": widths, **measure(im)}
+    return name, str(store), {"w": w, "h": h, "tint": tint(im)}
 
 
-# ---------------------------------------------------------------- html parts
+# The photos of the walk that move in layers: photo -> function that returns {layer: picture}
+MOON = {"centre": (.4986, .4786), "radius": (.0601, .0824)}
+LAYERS = {
+    "feuerbaum": lambda im: dict(zip(("himmel", "vorn"), layers.tree(im))),
+    "nebel-schwarzwald": lambda im: {"tannen": layers.firs(im)},
+    "mondaufgang": lambda im: dict(zip(("himmel", "mond", "berg"), layers.moon(im, **MOON))),
+    "gluehwuermchen": lambda im: dict(zip(("nacht", "spur"), layers.firefly(im))),
+}
+
+
+def export_layers(job):
+    source, name, credit = job
+    source = Path(source)
+    store = CACHE / f"{name}-ebenen-{cache_key(source.read_bytes(), (ROOT / 'tools/layers.py').read_bytes(), WIDTHS, LAYER_QUALITY, MOON, credit)}"
+    if not (store / "done").exists():
+        store.mkdir(parents=True, exist_ok=True)
+        im = Image.open(source).convert("RGB")
+        sizes = {}
+        for part, layer in LAYERS[name](im).items():
+            sizes[part] = layer.size
+            for x in widths_for(im.width)[-2:]:
+                small = layer if x == im.width else layer.resize((round(layer.width * x / im.width), round(layer.height * x / im.width)), Image.Resampling.LANCZOS)
+                small.save(store / f"{name}-{part}-{x}.avif", quality=LAYER_QUALITY, speed=5, exif=signed(credit))
+        (store / "done").write_text(json.dumps(sizes))
+    return name, str(store), json.loads((store / "done").read_text())
+
+
+# ---------------------------------------------------------------- the pages
 
 class Site:
     def __init__(self, private):
         self.private = private
         self.out = ROOT / ("preview" if private else "docs")
-        self.text = json.loads((ROOT / "content/site.json").read_text("utf-8"))
-        self.meta = json.loads((ROOT / "content/photos.json").read_text("utf-8"))
-        self.mark = json.loads((SRC / "wordmark.json").read_text())
-        self.info = {}
+        read = lambda f: json.loads((ROOT / "content" / f).read_text("utf-8"))
+        self.text, self.meta, self.walk = read("site.json"), read("photos.json"), read("walk.json")
+        self.info, self.parts, self.written, self.warnings = {}, {}, set(), []
+        self.own_font = sorted((SRC / "fonts").glob("ysabeau*.woff2"), key=lambda f: "italic" in f.stem)
 
-    # photos ------------------------------------------------------
+    # files -------------------------------------------------------
 
-    def allowed(self, name):
-        return self.private or not self.meta[name].get("private")
+    def put(self, path, data):
+        """Write one file of the site, only if it changed."""
+        target = self.out / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data = data.encode() if isinstance(data, str) else data
+        if not target.exists() or target.read_bytes() != data:
+            target.write_bytes(data)
+        self.written.add(target)
 
-    def service_photo(self, s):
-        return s["photo"] if self.allowed(s["photo"]) else s["fallback"]
+    def allowed(self, item):
+        return self.private or not self.meta.get(item.get("photo"), {}).get("private")
 
     def used(self):
         t = self.text
-        names = [t["hero"]["photo"], t["about"]["photo"], t["form"]["photo"], t["calendar"]["cover"], *t["calendar"]["months"]]
-        for c in t["chapters"]:
-            names += [c["lead"], *(n for n, _ in c["photos"])]
-        names += [self.service_photo(s) for s in t["people"]["services"]]
-        return list(dict.fromkeys(names))
+        names = [n for s in t["start"]["slides"] for n in s.values()] + [x["photo"] for x in t["work"]["tiles"]] + [t["form"]["photo"], t["lost"]["photo"]]
+        for part in (t["shootings"], t["portraits"], t["events"]):
+            names += [x["photo"] for x in part["wall"] if "photo" in x and self.allowed(x)]
+        names += [t["portraits"]["open"], *t["portraits"]["fire"], t["events"]["open"], *t["events"]["dance"], *t["events"]["bridge"]]
+        for p in t["shop"]["products"]:
+            names += [p["cover"], *p["months"]] if p["type"] == "calendar" else p["photos"]
+        return list(dict.fromkeys(names + self.walk["photos"]))
 
     def export_photos(self):
-        jobs = []
-        for name in self.used():
-            folder = PHOTOS / "private" if self.meta[name].get("private") else PHOTOS
-            jobs.append((str(folder / f"{name}.jpg"), name, self.text["name"]))
-        target = self.out / "fotos"
-        target.mkdir(parents=True, exist_ok=True)
-        keep = set()
+        path = lambda n: str((PHOTOS / "private" if self.meta[n].get("private") else PHOTOS) / f"{n}.jpg")
+        credit = self.text["name"]
         with ProcessPoolExecutor(max_workers=8) as pool:
-            for name, store, info in pool.map(export, jobs):
-                self.info[name] = info
-                for f in Path(store).glob(f"{name}*"):
-                    keep.add(f.name)
-                    if not (target / f.name).exists() or (target / f.name).read_bytes() != f.read_bytes():
-                        shutil.copyfile(f, target / f.name)
-        for f in target.iterdir():
-            if f.name not in keep:
-                f.unlink()
+            photos = pool.map(export, [(path(n), n, credit) for n in self.used()])
+            parts = pool.map(export_layers, [(path(n), n, credit) for n in LAYERS])
+            for found, results in ((self.info, photos), (self.parts, parts)):
+                for name, store, info in results:
+                    found[name] = info
+                    for f in Path(store).glob(f"{name}*"):
+                        self.put(f"fotos/{f.name}", f.read_bytes())
+
+    def asset(self, name, part=None):
+        """What a script needs to choose the size of a photo by itself: width, height, files with their weight."""
+        i = self.info[name]
+        w, h = self.parts[name][part] if part else (i["w"], i["h"])
+        stem, sizes = (f"{name}-{part}", widths_for(i["w"])[-2:]) if part else (name, widths_for(i["w"]))
+        files = [[x, f"fotos/{stem}-{x}.avif", (self.out / f"fotos/{stem}-{x}.avif").stat().st_size] for x in sizes]
+        return {"w": w, "h": h, "files": files} | ({} if part else {"jpg": f"fotos/{name}.jpg"})
+
+    # small parts -------------------------------------------------
+
+    def focus(self, wide, tall=None):
+        """The point of a photo that stays in view: --fx/--fy on wide screens, --tx/--ty on tall ones."""
+        a = self.meta[wide].get("focus", [.5, .5])
+        m = self.meta[tall or wide]
+        b = m.get("tall", m.get("focus", [.5, .5]))
+        return f"--fx:{a[0] * 100:g}%;--fy:{a[1] * 100:g}%;--tx:{b[0] * 100:g}%;--ty:{b[1] * 100:g}%"
 
     def picture(self, name, sizes, eager=False, alt=None):
         i = self.info[name]
-        srcset = ", ".join(f"fotos/{name}-{x}.avif {x}w" for x in i["widths"])
+        srcset = ", ".join(f"fotos/{name}-{x}.avif {x}w" for x in widths_for(i["w"]))
         load = 'fetchpriority="high"' if eager else 'loading="lazy"'
         text = self.meta[name]["alt"] if alt is None else alt
         return (f'<picture><source type="image/avif" srcset="{srcset}" sizes="{sizes}">'
                 f'<img src="fotos/{name}.jpg" width="{i["w"]}" height="{i["h"]}" alt="{esc(text)}" {load} decoding="async"></picture>')
 
-    def photo_link(self, name, sizes, eager=False):
-        """A photo that opens large. Works without JavaScript because it links to the image itself."""
-        i, m = self.info[name], self.meta[name]
-        return (f'<a class="photo" href="fotos/{name}.jpg" data-photo="{name}" data-title="{esc(m["title"])}" '
-                f'style="--l:{gradient(i["left"])};--r:{gradient(i["right"])}">{self.picture(name, sizes, eager)}</a>')
+    def cover(self, name, wide, tall):
+        """The sizes attribute for a photo that covers a frame. Frames are ((width, height) on wide, (width, height) on tall screens) in vw or vh."""
+        ratio = self.info[name]["w"] / self.info[name]["h"]
 
-    # wordmark ----------------------------------------------------
+        def need(box):
+            number, unit = re.fullmatch(r"([\d.]+)(\D+)", box[1]).groups()
+            return f"max({box[0]}, {float(number) * ratio * 1.16:.0f}{unit})"
+        return f"(min-aspect-ratio: 1/1) {need(wide)}, {need(tall)}"
 
-    def word(self, i):
-        w, up, down = self.mark["words"][i], self.mark["ascender"] + 20, 40
-        sun = f'<circle class="sun" cx="{w["sun"][0]}" cy="{w["sun"][1]}" r="190"/>' if w["sun"] else ""
-        return (f'<svg viewBox="0 {-up} {w["width"]} {up + down}" aria-hidden="true" focusable="false">'
-                f'<path d="{w["path"]}"/>{sun}</svg>')
+    PLACES = {  # size of every frame on wide and on tall screens, only used to choose the file
+        "left": (("48vw", "60vw"), ("92vw", "115vw")), "right": (("38vw", "50vw"), ("74vw", "98vw")), "small": (("31vw", "41vw"), ("60vw", "80vw")),
+        "tall": (("31vw", "55vw"), ("68vw", "120vw")), "full": (("100vw", "100vh"), ("100vw", "125vw")), "wide": (("63vw", "42vw"), ("100vw", "67vw")), "shift": (("63vw", "42vw"), ("100vw", "67vw")),
+        }
 
-    def wordmark(self):
-        return self.word(0) + self.word(1)
+    def frame(self, item, n):
+        if "film" in item:
+            return f'<figure class="frame at-{item["place"]}">{self.film(item["film"])}</figure>'
+        name, place = item["photo"], item["place"]
+        return (f'<figure class="frame at-{place}" data-move="{item.get("move", ("up", "down")[n % 2])}" style="{self.focus(name)}">'
+                f'{self.picture(name, self.cover(name, *self.PLACES[place]))}</figure>')
 
-    # sections ----------------------------------------------------
+    def film(self, name):
+        note = json.loads((FILMS / "films.json").read_text("utf-8"))[name]
+        for end in ("mp4", "jpg"):
+            self.put(f"film/{name}.{end}", (FILMS / f"{name}.{end}").read_bytes())
+        return (f'<video data-film src="film/{name}.mp4" poster="film/{name}.jpg" width="{note["size"][0]}" height="{note["size"][1]}" '
+                f'muted loop playsinline preload="none" disablepictureinpicture aria-label="{esc(note["alt"])}"></video>')
 
-    def chapter(self, c):
-        lead, i = c["lead"], self.info[c["lead"]]
-        line = self.meta[lead]["line"]
-        light = calm_light(i["rowsRight"], line, i["top"], i["bottom"])
-        dark = silhouette(at(light, line - .1, line - .03)[0])
-        bright = mix(i["glow"], "#ffffff", .5)
-        c["top"], c["bottom"] = i["top"], i["bottom"]
-        sky, ground = at(light, line - .24, line - .02), at(light, line + .04, line + .34)
-        title = readable(sky, dark, bright, least=4)
-        text = readable(ground, bright, "#ffffff", dark)
-        head = readable([i["top"]], dark, bright, "#ffffff", "#000000")
-        self.report += [(c["id"], "title", title, round(min(contrast(title, x) for x in sky), 2)),
-                        (c["id"], "text", text, round(min(contrast(text, x) for x in ground), 2)),
-                        (c["id"], "head", head, round(contrast(head, i["top"]), 2))]
-        photos = []
-        for name, size in c["photos"]:
-            p, m = self.info[name], self.meta[name]
-            ratio = p["w"] / p["h"]
-            sizes = f"(min-aspect-ratio: 5/4) {size * ratio * 100:.0f}vh, {size * 1.2 * ratio * 133:.0f}vw"
-            small = round(min(size, .86 / (1.174 * 1.2 * ratio)), 3)
-            photos.append(f'<li style="--k:{m["line"]};--s:{size};--sm:{small};--ar:{ratio:.4f}">{self.photo_link(name, sizes)}'
-                          f'<p class="cap">{esc(m["title"])}</p></li>')
-        heading = " ".join(f"<span>{esc(w)}</span>" for w in c["title"])
-        return f'''
-<section class="chapter" id="{c["id"]}" data-bar="{light[1][1]}" style="--h:{line};--top:{i["top"]};--bottom:{i["bottom"]};--title:{title};--text:{text};--head:{head};--glow:{bright}">
-  <div class="strip" data-strip>
-    <div class="light" style="background-image:{placed(light)}"></div>
-    <div class="chapter__text">
-      <h2>{heading}</h2>
-      <p>{esc(c["text"])}</p>
-    </div>
-    <div class="lead" style="--near:{gradient(near_light(i["rowsRight"], line))}">{self.photo_link(lead, "(min-aspect-ratio: 5/4) 75vh, 100vw")}</div>
-    <ul class="hang" role="list">{"".join(photos)}</ul>
-  </div>
-  {self.arrows(" ".join(c["title"]))}
-</section>'''
+    def quote(self, key, place):
+        q = self.text["quotes"][key]
+        if q.get("placeholder"):
+            self.warnings.append(f'quote "{key}" is invented and marked as a placeholder')
+        return f'<blockquote class="quote at-{place}"><p>„{esc(q["text"])}“</p><footer>{esc(q["from"])}</footer></blockquote>'
 
-    def arrows(self, label):
-        return (f'<div class="arrows"><button type="button" data-go="-1" aria-label="{esc(label)}: zurück">{ICON["left"]}</button>'
-                f'<button type="button" data-go="1" aria-label="{esc(label)}: weiter">{ICON["right"]}</button></div>')
+    def wall(self, items):
+        out, n = [], 0
+        for item in items:
+            if "quote" in item:
+                out.append(self.quote(item["quote"], item.get("place", "row")))
+            elif self.allowed(item):
+                out.append(self.frame(item, n))
+                n += 1
+        return f'<div class="wall">{"".join(out)}</div>' if out else ""
 
-    def people(self):
-        p = self.text["people"]
-        cards, index = [], []
-        for s in p["services"]:
-            name = self.service_photo(s)
-            i, m = self.info[name], self.meta[name]
-            ratio = i["w"] / i["h"]
-            sizes = f"(min-aspect-ratio: 5/4) {s['size'] * ratio * 62:.0f}vh, {s['size'] * ratio * 125:.0f}vw"
-            line = m["eyes"]
-            small = round(min(s["size"], .84 / (1.18 * ratio)), 3)
-            cards.append(f'''<li id="{s["id"]}" style="--k:{line};--s:{s["size"]};--sm:{small};--ar:{ratio:.4f}">{self.photo_link(name, sizes)}
-      <h3>{esc(s["title"])}</h3>
-      <p>{esc(s["text"])}</p>
-      <a class="more" href="#kontakt" data-topic="{esc(s.get("topic", s["title"]))}">{esc(s["title"])} anfragen</a></li>''')
-            index.append(f'<li><a href="#{s["id"]}" data-card="{s["id"]}">{esc(s["title"])}</a></li>')
-        return f'''
-<section class="people" id="{p["id"]}" data-bar="{PAPER}">
-  <div class="people__head">
-    <h2>{esc(p["title"])}</h2>
-    <div>
-      <p>{esc(p["text"])}</p>
-      <ul class="index" role="list">{"".join(index)}</ul>
-    </div>
-  </div>
-  <div class="strip strip--people" data-strip>
-    <ul class="hang" role="list">{"".join(cards)}</ul>
-  </div>
-  <p class="people__other">{esc(p["other"])} <a href="#kontakt" data-topic="Etwas anderes">Schreib mir</a></p>
-</section>'''
+    def chat(self):
+        return f'https://ig.me/m/{esc(self.text["contact"]["instagram"])}'
 
-    def calendar(self):
-        c, year = self.text["calendar"], self.text["calendar"]["year"]
-        free = holidays(year)
-        size = "(min-aspect-ratio: 5/4) 52vh, 88vw"
-        sheets = [f'''<li class="sheet sheet--cover" data-wall="{self.wall(c["cover"])}" data-name="Titelblatt">{self.picture(c["cover"], size)}
-        <div class="days"><p class="days__month">{esc(c["title"])}</p><p class="days__year">{year}</p></div></li>''']
-        for n, name in enumerate(c["months"], 1):
-            first, count = calendar.monthrange(year, n)
-            days = "".join(
-                f'<i{" class=" + chr(34) + "free" + chr(34) if (first + d) % 7 == 6 or (n, d + 1) in free else ""}>'
-                f'<b>{"MDMDFSS"[(first + d) % 7]}</b>{d + 1}</i>' for d in range(count))
-            sheets.append(f'''<li class="sheet" data-wall="{self.wall(name)}" data-name="{MONTHS[n - 1]} {year}">{self.picture(name, size)}
-        <div class="days"><p class="days__month">{MONTHS[n - 1]}</p><p class="days__row" aria-hidden="true">{days}</p></div></li>''')
-        return f'''
-<section class="year" id="{c["id"]}" data-bar="{PAPER}" style="--wall:{self.wall(c["cover"])}">
-  <div class="cal" data-calendar>
-    <ol class="cal__sheets" role="list">{"".join(sheets)}</ol>
-  </div>
-  <div class="year__text">
-    <h2>{esc(c["title"])}</h2>
-    <p>{esc(c["text"])}</p>
-    <div class="cal__nav" hidden>
-      <button type="button" data-turn="-1" aria-label="Monat zurückblättern">{ICON["left"]}</button>
-      <button type="button" data-turn="1" aria-label="Monat weiterblättern">{ICON["right"]}</button>
-      <p aria-live="polite" data-month>Titelblatt</p>
-    </div>
-    <p><a class="btn" href="#kontakt" data-topic="Kalender">{esc(c["action"])}</a></p>
-    <p class="small">{esc(c["extra"])}</p>
-  </div>
-</section>'''
+    def ask(self, label, message="", cls="pill"):
+        """Opens the contact panel. Without JavaScript it is a link to the chat."""
+        extra = f' data-message="{esc(message)}"' if message else ""
+        return f'<a{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} href="{self.chat()}" rel="noopener" data-contact{extra}>{esc(label)}</a>'
 
-    def wall(self, name):
-        """A wall tinted by the light of the photo that hangs on it."""
-        mean = self.info[name]["mean"]
-        return mix(PAPER, max(mean, key=lambda h: abs(to_oklab(h)[1]) + abs(to_oklab(h)[2])), .22)
+    # both are on one page, but the law wants each of them to be easy to find from everywhere
+    LEGAL = ('<a href="impressum.html">Impressum</a>', '<a href="impressum.html#datenschutz">Datenschutz</a>')
 
-    def about(self):
-        a = self.text["about"]
-        i = self.info[a["photo"]]
-        light = calm_light([(r[0], r[0]) for r in i["rowsLeft"]], .5, i["top"], i["bottom"], sky=4, ground=4)
-        a["top"], a["bottom"] = i["top"], i["bottom"]
-        text = "".join(f"<p>{esc(p)}</p>" for p in a["text"])
-        return f'''
-<section class="about" id="{a["id"]}" data-bar="{light[1][1]}" style="--bottom:{i["bottom"]}">
-  <div class="light" style="background-image:{placed(light)}"></div>
-  <div class="about__photo" style="--near:{gradient(near_light(i["rowsLeft"]))}">{self.photo_link(a["photo"], "(min-aspect-ratio: 5/4) 75vh, 100vw")}</div>
-  <div class="about__text"><h2>{esc(a["title"])}</h2>{text}</div>
-</section>'''
+    def first(self, wide, tall=None):
+        """The first photo of a page: loaded by src/site.js with a progress bar, by the browser itself without JavaScript."""
+        tall = tall or wide
+        data = json.dumps({"wide": self.asset(wide) | {"alt": self.meta[wide]["alt"]}, "tall": self.asset(tall) | {"alt": self.meta[tall]["alt"]}},
+                          separators=(",", ":"), ensure_ascii=False)
+        return f'data-photo="{esc(data)}" style="{self.focus(wide, tall)}"'
 
-    def form(self):
-        f, c = self.text["form"], self.text["contact"]
-        topics = "".join(f'<label><input type="radio" name="topic" value="{esc(t)}"><span>{esc(t)}</span></label>' for t in f["topics"])
-        direct = f'<a href="https://www.instagram.com/{esc(c["instagram"])}/" rel="noopener">Instagram</a>'
-        if c["email"]:
-            direct = f'<a href="mailto:{esc(c["email"])}">{esc(c["email"])}</a> oder {direct}'
-        mail = f'<button class="btn" type="submit" value="mail">Per E-Mail senden</button>' if c["email"] else ""
-        insta = f'<button class="btn{" btn--line" if mail else ""}" type="submit" value="instagram">Auf Instagram schreiben</button>'
-        return f'''
-<section class="contact" id="{f["id"]}" data-bar="{NIGHT}">
-  <div class="contact__moon">{self.picture(f["photo"], "(min-aspect-ratio: 5/4) 70vh, 100vw")}</div>
-  <div class="contact__body">
-    <h2>{esc(f["title"])}</h2>
-    <p>{esc(f["text"])}</p>
-    <form data-form data-email="{esc(c["email"])}" data-instagram="{esc(c["instagram"])}" data-name="{esc(self.text["name"].split()[0])}" hidden>
-      <fieldset><legend>Worum geht es?</legend><div class="chips">{topics}</div></fieldset>
-      <div class="pair">
-        <label>Wann ungefähr?<input name="when" autocomplete="off"></label>
-        <label>Wo?<input name="where" autocomplete="off"></label>
-      </div>
-      <label>Deine Nachricht<textarea name="message" rows="4"></textarea></label>
-      <label>Dein Name<input name="name" autocomplete="name"></label>
-      <div class="actions">{mail}{insta}</div>
-      <p class="small" data-status role="status">{"" if mail else "Dein Text wird kopiert. Im Chat fügst du ihn ein."}</p>
-    </form>
-    <p class="contact__direct">Direkt schreiben: {direct}</p>
-  </div>
-</section>'''
+    # home --------------------------------------------------------
 
-    def hero(self):
-        h = self.text["hero"]
-        i = self.info[h["photo"]]
-        first, second = h["actions"]
-        line = self.meta[h["photo"]]["line"]
-        left, right = calm_light(i["rowsLeft"], line, sky=8, ground=9), calm_light(i["rowsRight"], line, sky=8, ground=9)
-        h["bottom"] = mix(left[-1][1], right[-1][1], .5)
-        return f'''
-<section class="hero" id="top" data-bar="{left[1][1]}" style="--h:{line}">
-  <div class="hero__light" style="--l:{placed(left)};--r:{placed(right)}"></div>
-  <div class="hero__photo" style="--l:{gradient(near_light(i["rowsLeft"], line))};--r:{gradient(near_light(i["rowsRight"], line))}">{self.picture(h["photo"], "(min-aspect-ratio: 5/4) max(80vh, 48vw), max(80vh, 100vw)", eager=True)}</div>
-  <h1 class="hero__name"><span class="sr">{esc(self.text["name"])}, Fotografin in Freiburg</span>{self.wordmark()}</h1>
-  <div class="hero__foot">
-    <p>{esc(h["text"])}</p>
-    <div class="actions"><a class="btn" href="{first[1]}">{esc(first[0])}</a><a class="btn btn--line" href="{second[1]}">{esc(second[0])}</a></div>
-  </div>
-</section>'''
-
-    # pages -------------------------------------------------------
-
-    def main(self):
+    def home(self):
         t = self.text
-        self.report = []
-        hero = self.hero()
-        chapters = [self.chapter(c) for c in t["chapters"]]
-        about = self.about()
-        cs, hero_end = t["chapters"], t["hero"]["bottom"]
-        gap = lambda *c, size="": f'<div class="blend{size}" style="background-image:{blend(*c)}" aria-hidden="true"></div>'
-        body = [hero, gap(hero_end, cs[0]["top"])]
-        for n, part in enumerate(chapters):
-            body.append(part)
-            if n + 1 < len(chapters):
-                body.append(gap(cs[n]["bottom"], cs[n + 1]["top"]))
-        body.append(gap(cs[-1]["bottom"], "#231d47", "#735687", "#e98f78", "#fbd8b5", PAPER, size=" blend--dawn"))
-        body += [self.people(), self.calendar(), gap(PAPER, "#b9a9c4", "#5b4a6f", t["about"]["top"], size=" blend--dusk"),
-                 about, gap(t["about"]["bottom"], NIGHT), self.form()]
-        return self.page("index.html", t["seo"]["title"], t["seo"]["description"], "".join(body), self.structured_data())
+        slides = []
+        for n, s in enumerate(t["start"]["slides"]):
+            plain = f'<noscript>{self.picture(s["wide"], "100vw", eager=True)}</noscript>' if n == 0 else ""
+            slides.append(f'<div class="slide" {self.first(s["wide"], s.get("tall"))}>{plain}</div>')
+        links = "".join(f'<li><a href="{href}">{esc(label)}</a></li>' for label, href in t["start"]["links"])
+        tiles = "".join(
+            f'<li><a class="tile" href="{x["page"]}.html" data-tile="{x["page"]}"><span class="frame" data-move="{x["move"]}" style="{self.focus(x["photo"])}">'
+            f'{self.picture(x["photo"], self.cover(x["photo"], ("31vw", "74vh"), ("92vw", "27vh")), alt="")}</span>'
+            f'<span class="tile__name">{esc(x["title"])}</span></a></li>' for x in t["work"]["tiles"])
+        s = t["shootings"]
+        body = f'''
+<section class="hero" id="start" data-hero>
+  <div class="hero__slides">{"".join(slides)}</div>
+  <h1 class="sr">{esc(t["name"])}, {esc(t["role"])}</h1>
+  <p class="hero__role" aria-hidden="true">{esc(t["role"])}</p>
+  <nav class="hero__nav" aria-label="Bereiche"><ul role="list">{links}</ul></nav>
+</section>
+<section class="work" id="arbeiten">
+  <h2>{esc(t["work"]["title"])}</h2>
+  <ul class="tiles" role="list">{tiles}</ul>
+</section>
+<section class="shootings" id="shootings">
+  <header class="head"><h2>{esc(s["title"])}</h2><p>{esc(s["text"])}</p></header>
+  {self.wall(s["wall"])}
+  <p class="stay">{self.ask(s["action"])}</p>
+</section>{self.shop()}'''
+        return self.page("index.html", t["seo"]["title"], t["seo"]["description"], body, extra=self.structured_data(), load=True)
+
+    # shop --------------------------------------------------------
+
+    def shop(self):
+        s = self.text["shop"]
+        makers = {"calendar": self.calendar, "cards": self.cards}
+        items, parts = s["products"], []
+        for n, p in enumerate(items):
+            go = ""
+            if n:
+                go += f'<a class="go go--back" href="#{items[n - 1]["id"]}" data-go="{n - 1}">{ICON["left"]}<span>{esc(items[n - 1]["short"])}</span></a>'
+            if n + 1 < len(items):
+                go += f'<a class="go go--on" href="#{items[n + 1]["id"]}" data-go="{n + 1}"><span>{esc(items[n + 1]["short"])}</span>{ICON["right"]}</a>'
+            parts.append(f'''
+    <article class="product product--{p["type"]}" id="{p["id"]}">
+      <div class="product__show">{makers[p["type"]](p)}</div>
+      <div class="product__text"><h3>{esc(p["title"])}</h3><p>{esc(p["text"])}</p><p>{self.ask(p["action"], p["message"], "pill pill--dark")}</p></div>
+      {go}
+    </article>''')
+        wall = self.wall_colour(items[0]["cover"])
+        return f'''
+<section class="shop" id="shop" data-shop data-wall="{wall}" style="--wall:{wall}">
+  <h2>{esc(s["title"])}</h2>
+  <div class="shelf" data-shelf>{"".join(parts)}</div>
+</section>'''
+
+    def wall_colour(self, name):
+        """A light wall, tinted by the photo that hangs on it."""
+        return mix(PAPER, self.info[name]["tint"], .2)
+
+    def calendar(self, p):
+        year, free = p["year"], holidays(p["year"])
+        size = "(min-aspect-ratio: 1/1) 58vh, 80vw"
+        sheets = [f'''<li class="sheet sheet--cover" data-wall="{self.wall_colour(p["cover"])}" style="{self.focus(p["cover"])}">{self.picture(p["cover"], size)}
+          <p class="sheet__title">{esc(p["place"])}<br>{year}</p><p class="sheet__by">{esc(self.text["name"])}</p></li>''']
+        for n, name in enumerate(p["months"], 1):
+            first, count = calendar.monthrange(year, n)
+            days = []
+            for d in range(count):
+                cls = ' class="free"' if (first + d) % 7 == 6 or (n, d + 1) in free else ""
+                days.append(f'<i{cls}{f" style={chr(34)}grid-column:{first + 1}{chr(34)}" if d == 0 else ""}>{d + 1}</i>')
+            feasts = " | ".join(f"{d} {label}" for (m, d), label in sorted(free.items()) if m == n)
+            sheets.append(f'''<li class="sheet" data-wall="{self.wall_colour(name)}" style="{self.focus(name)}">{self.picture(name, size)}
+          <div class="sheet__foot"><p class="sheet__month">{MONTHS[n - 1]}</p><p class="sheet__year">{year}</p><p class="sheet__feasts">{esc(feasts)}</p><p class="sheet__days" aria-hidden="true">{"".join(days)}</p></div></li>''')
+        return f'<div class="cal" data-calendar><ol class="cal__sheets" role="list">{"".join(sheets)}</ol>{WIRE}</div>'
+
+    def cards(self, p):
+        cards = []
+        for name in p["photos"]:
+            tall = self.info[name]["h"] > self.info[name]["w"]
+            cards.append(f'''<li class="card{" card--tall" if tall else ""}" style="{self.focus(name)}"><div class="card__turn"><div class="card__front">{self.picture(name, "(min-aspect-ratio: 1/1) 40vh, 60vw")}</div>
+          <div class="card__back" aria-hidden="true"><i></i><b></b><b></b><b></b><small>{esc(self.text["name"])}</small></div></div></li>''')
+        return f'<div class="line"><ol class="cards" data-cards role="list">{"".join(cards)}</ol></div>'
+
+    # work pages --------------------------------------------------
+
+    def end(self, action=True):
+        """The end of a work page: the button for a shooting and the way back."""
+        ask = self.ask(self.text["shootings"]["action"]) if action else ""
+        return f'<footer class="end">{ask}<a class="end__back" href="./#arbeiten" data-back>{ICON["left"]}<span>Zurück</span></a><p class="tiny">{" ".join(self.LEGAL)}</p></footer>'
+
+    def opening(self, name, title, cls=""):
+        return f'''
+<section class="through{cls}" data-through>
+  <div class="through__stage"><div class="through__photo" {self.first(name)}><noscript>{self.picture(name, "100vw", eager=True)}</noscript></div><h1>{esc(title)}</h1></div>
+</section>'''
+
+    def portraits(self):
+        p = self.text["portraits"]
+        column = lambda names, way: f'<div class="column" data-column="{way}">' + "".join(
+            f'<figure>{self.picture(n, "(min-aspect-ratio: 1/1) 38vw, 90vw")}</figure>' for n in names) + "</div>"
+        body = f'''{self.opening(p["open"], p["title"])}
+<section class="columns" data-columns>{column(p["fire"][0::2], "up")}{column(p["fire"][1::2], "down")}</section>
+{self.wall(p["wall"])}
+{self.end()}'''
+        return self.page("portraets.html", f'{p["title"]} – {self.text["name"]}', p["description"], body, back=True, load=True)
+
+    def events(self):
+        p = self.text["events"]
+
+        def flick(names, cls, sizes):
+            shots = "".join(self.picture(n, sizes, alt=None if k == 0 else "") for k, n in enumerate(names))
+            return f'<section class="flick flick--{cls}" data-flick><div class="flick__stage">{shots}</div></section>'
+        body = f'''{self.opening(p["open"], p["title"], " through--still")}
+{flick(p["dance"], "tall", "(min-aspect-ratio: 1/1) 75vh, 100vw")}
+{self.wall(p["wall"][:3])}
+{flick(p["bridge"], "wide", "max(100vw, 146vh)")}
+{self.wall(p["wall"][3:])}
+{self.end()}'''
+        return self.page("events.html", f'{p["title"]} – {self.text["name"]}', p["description"], body, back=True, load=True)
+
+    def nature(self):
+        w, folder = self.walk, self.walk["frames"]
+        frames = sorted((PHOTOS / folder).glob("*.webp"))
+        for f in frames:
+            self.put(f"film/{folder}/{f.name}", f.read_bytes())
+        size = Image.open(frames[0]).size
+        seeds = io.BytesIO()
+        layers.tufts(frames).save(seeds, "WEBP", quality=80, method=6)
+        self.put(f"film/{folder}/fliegend.webp", seeds.getvalue())
+        data = {"photos": {n: self.asset(n) | {"alt": self.meta[n]["alt"]} for n in w["photos"]}, "parts": {n: {part: self.asset(n, part) for part in parts} for n, parts in self.parts.items()},
+                "moon": MOON, "trail": w["trail"], "frames": {"w": size[0], "h": size[1], "alt": self.meta[folder]["alt"], "seeds": f"film/{folder}/fliegend.webp", "files": [f"film/{folder}/{f.name}" for f in frames]}}
+        plain = [f'<figure>{self.picture(n, "100vw")}</figure>' for n in w["photos"]]
+        plain.insert(3, f'<figure><img src="film/{folder}/{frames[0].name}" width="{size[0]}" height="{size[1]}" alt="{esc(self.meta[folder]["alt"])}" loading="lazy"></figure>')
+        body = f'''
+<h1 class="sr">{esc(w["title"])}</h1>
+<section class="walk" data-walk></section>
+<div class="walk-plain">{"".join(plain)}</div>
+<script type="application/json" id="walk">{json.dumps(data, separators=(",", ":"))}</script>
+{self.end(False)}'''
+        return self.page("natur.html", f'{w["title"]} – {self.text["name"]}', w["description"], body, back=True, load=True, scripts=("journey.js",))
+
+    # frame of every page -----------------------------------------
+
+    def contact(self):
+        f, c = self.text["form"], self.text["contact"]
+        left, top, width = f["crop"]  # the part of the photo that is shown, 4:5
+        tall = self.info[f["photo"]]["h"] / self.info[f["photo"]]["w"]
+        crop = f"--w:{100 / width:.1f}%;--x:{-100 * left / width:.1f}%;--y:{-100 * top * tall / width:.1f}%"
+        return f'''
+<dialog class="contact" id="kontakt" aria-labelledby="kontakt-titel" data-email="{esc(c["email"])}" data-endpoint="{esc(c["endpoint"])}">
+  <button class="close" type="button" data-close aria-label="Schließen">{ICON["close"]}</button>
+  <div class="contact__body">
+    <h2 id="kontakt-titel" tabindex="-1">{esc(f["title"])}</h2>
+    <p><a class="pill pill--dark" href="{self.chat()}" target="_blank" rel="noopener">{esc(f["chat"])}</a></p>
+    <form novalidate>
+      <label><span>{esc(f["message"])}</span><textarea name="message" rows="5" required></textarea></label>
+      <label><span>{esc(f["mail"])}</span><input name="mail" type="email" autocomplete="email" inputmode="email" required></label>
+      <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="pill pill--line" type="submit">{esc(f["send"])}</button>
+      <p class="contact__status" role="status"></p>
+    </form>
+    <div class="contact__who"><div class="face" style="{crop}">{self.picture(f["photo"], "18rem")}</div><p>{esc(f["text"])}</p></div>
+  </div>
+</dialog>'''
+
+    def menu(self):
+        t = self.text
+        work = "".join(f'<li><a href="{x["page"]}.html">{esc(x["title"])}</a></li>' for x in t["work"]["tiles"])
+        return f'''
+<dialog class="menu" id="menu" aria-label="Menü">
+  <button class="close" type="button" data-close aria-label="Menü schließen">{ICON["close"]}</button>
+  <ul role="list" class="menu__main">{work}<li class="menu__gap"><a href="./#shootings">Shootings</a></li><li><a href="./#shop">Shop</a></li><li>{self.ask("Kontakt", cls="")}</li></ul>
+  <ul role="list" class="menu__small"><li><a href="https://www.instagram.com/{esc(t["contact"]["instagram"])}/" rel="noopener">Instagram</a></li>{"".join(f"<li>{a}</li>" for a in self.LEGAL)}</ul>
+</dialog>'''
 
     def structured_data(self):
         t = self.text
@@ -494,146 +472,133 @@ class Site:
             data["url"], data["image"] = t["domain"] + "/", t["domain"] + "/bild/vorschau.jpg"
         return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>"
 
-    def page(self, file, title, description, body, extra=""):
-        t = self.text
-        home = "" if file == "index.html" else "./"
-        nav = "".join(f'<li><a href="{home}{href}">{esc(label)}</a></li>' for label, href in t["nav"])
+    def page(self, file, title, description, body, extra="", back=False, load=False, scripts=()):
+        t, c = self.text, self.text["contact"]
         social = ""
         if t["domain"]:
-            url = t["domain"] + ("/" if file == "index.html" else "/" + file)
+            url = t["domain"] + ("/" if file == "index.html" else "/" + file.removesuffix(".html"))
             social = (f'<link rel="canonical" href="{url}"><meta property="og:url" content="{url}">'
                       f'<meta property="og:image" content="{t["domain"]}/bild/vorschau.jpg"><meta property="og:image:width" content="1200">'
                       f'<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">')
+        remote = self.private and not self.own_font  # only the local preview may ask Google for the font, the public site never does
+        font = f'<link rel="stylesheet" href="{esc(FONT)}">' if remote else "".join(
+            f'<link rel="preload" href="schrift/{f.name}" as="font" type="font/woff2" crossorigin>' for f in self.own_font[:1])
+        policy = {"default-src": "'self'", "script-src": f"'self' 'sha256-{base64.b64encode(hashlib.sha256(START.encode()).digest()).decode()}'",
+                  "style-src": "'self' 'unsafe-inline'" + (" https://fonts.googleapis.com" if remote else ""),
+                  "font-src": "'self'" + (" https://fonts.gstatic.com" if remote else ""), "img-src": "'self' data: blob:",
+                  "connect-src": " ".join(["'self'", *re.findall(r"https://[^/]+", c["endpoint"])]), "base-uri": "'self'", "form-action": "'self'"}
+        if back:
+            top = f'<a class="back" href="./#arbeiten" data-back>{ICON["left"]}<span>Zurück</span></a>'
+            foot = ""
+        else:
+            top = (f'<a class="logo" href="./"><b>{esc(t["name"])}</b></a>'
+                   f'<button class="burger" type="button" data-menu aria-label="Menü" aria-haspopup="dialog">{ICON["menu"]}</button>')
+            foot = (f'<footer class="foot"><p>© {dt.date.today().year} {esc(t["name"])}</p><ul role="list"><li><a href="https://www.instagram.com/{esc(c["instagram"])}/" rel="noopener">Instagram</a></li>'
+                    f'{"".join(f"<li>{a}</li>" for a in self.LEGAL)}</ul></footer>')
         values = {
-            "title": esc(title), "description": esc(description), "social": social, "extra": extra, "nav": nav, "home": home or "#top",
-            "wordmark": self.wordmark(), "body": body, "name": esc(t["name"]), "year": str(dt.date.today().year), "file": file.removesuffix(".html"),
-            "instagram": esc(t["contact"]["instagram"]), "css": self.stamp("style.css"), "js": self.stamp("script.js"),
-            "theme": self.info[t["hero"]["photo"]]["top"] if file == "index.html" else PAPER,
-            "robots": '<meta name="robots" content="noindex">' if file != "index.html" or not t["searchable"] else ""}
-        page = (SRC / "page.html").read_text("utf-8")
-        return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], page)
+            "title": esc(title), "description": esc(description), "social": social, "extra": extra, "start": START, "font": font, "name": esc(t["name"]),
+            "policy": "; ".join(f"{k} {v}" for k, v in policy.items()), "file": file.removesuffix(".html"),
+            "load": '<div class="load" aria-hidden="true"><i></i></div>' if load else "", "top": top, "body": body, "foot": foot,
+            "menu": "" if back else self.menu(), "contact": "" if file == "natur.html" else self.contact(), "css": self.stamp("style.css"),
+            "js": "".join(f'<script src="{self.stamp(s)}" defer></script>' for s in ("site.js", *scripts)),
+            "robots": '<meta name="robots" content="noindex">' if file == "impressum.html" or not t["searchable"] else ""}
+        return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], (SRC / "page.html").read_text("utf-8"))
+
+    def css(self):
+        faces = "".join(f'@font-face {{ font-family: Ysabeau; font-weight: 200 700; font-style: {"italic" if "italic" in f.stem else "normal"}; '
+                        f'font-display: swap; src: url(schrift/{f.name}) format("woff2"); }}\n' for f in self.own_font)
+        return faces + (SRC / "style.css").read_text("utf-8")
 
     def stamp(self, file):
-        return f"{file}?v={hashlib.sha1((SRC / file).read_bytes()).hexdigest()[:8]}"
+        text = self.css() if file == "style.css" else (SRC / file).read_text("utf-8")
+        return f"{file}?v={hashlib.sha1(text.encode()).hexdigest()[:8]}"
 
-    def legal(self, file, title):
+    def legal(self):
         c, t = self.text["contact"], self.text
-        todo = lambda value, label: esc(value) if value else f'<mark>[{label}]</mark>'
+        todo = lambda value, label: esc(value) if value else f"<mark>[{label}]</mark>"
+        if c["endpoint"]:
+            form = "Was du in das Formular schreibst, geht verschlüsselt als E-Mail an Franziska. Auf dieser Website wird es nicht gespeichert."
+            self.warnings.append(f'the form sends to {c["endpoint"]}: if that is not this website itself, name the service in src/impressum.html')
+        elif c["email"]:
+            form = "Das Formular sendet nichts an diese Website. Dein Text wird nur in deinem Browser zusammengesetzt und an dein Mailprogramm übergeben."
+        else:
+            form = "Das Formular ist noch nicht angeschlossen: Was du hineinschreibst, bleibt in deinem Browser."
         values = {"name": esc(t["name"]), "street": todo(c["street"], "Straße und Hausnummer"), "city": todo(c["city"], "PLZ und Ort"),
                   "email": f'<a href="mailto:{esc(c["email"])}">{esc(c["email"])}</a>' if c["email"] else todo("", "E-Mail-Adresse"),
-                  "hosting": todo(c.get("hosting"), "Hosting-Anbieter"), "phone": f'<br>Telefon: {esc(c["phone"])}' if c["phone"] else "", "instagram": esc(c["instagram"])}
-        text = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], (SRC / file).read_text("utf-8"))
-        return self.page(file, f'{title} – {t["name"]}', f'{title} von {t["name"]}, Fotografin in Freiburg.', f'<div class="plain">{text}</div>')
+                  "form": form, "hosting": todo(c["hosting"], "Hosting-Anbieter"), "transfer": esc(c["transfer"]), "phone": f'<br>Telefon: {esc(c["phone"])}' if c["phone"] else "", "instagram": esc(c["instagram"])}
+        text = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], (SRC / "impressum.html").read_text("utf-8"))
+        return self.page("impressum.html", f'Impressum & Datenschutz – {t["name"]}', f'Impressum und Datenschutz von {t["name"]}, Fotografin in Freiburg.', f'<div class="plain">{text}</div>')
 
-    def social_image(self):
-        """Preview picture for links in chats and social networks: the hero, 1200 x 630."""
-        h = self.text["hero"]["photo"]
-        im, i, line = Image.open(PHOTOS / f"{h}.jpg").convert("RGB"), self.info[h], self.meta[h]["line"]
-        W, H, scale = 1200, 630, 2
-        W, H = W * scale, H * scale
-        ph = round(H * 1.34)
-        pw, top = round(im.width * ph / im.height), round(-H * .12)
-        def side(colours):
-            strip = Image.new("RGB", (1, len(colours)))
-            strip.putdata([rgb(x) for x in colours])
-            return strip.resize((W // 2, ph), Image.Resampling.BICUBIC)
-        card = Image.new("RGB", (W, H))
-        for rows, x in ((i["rowsLeft"], 0), (i["rowsRight"], W // 2)):
-            card.paste(side(at(calm_light(rows, line, sky=8, ground=9), 0, 1, 200)), (x, top))
-        fade = Image.new("L", (pw, 1))
-        fade.putdata([round(255 * min(1, x / (pw * .2), (pw - 1 - x) / (pw * .2))) for x in range(pw)])
-        card.paste(im.resize((pw, ph), Image.Resampling.LANCZOS), ((W - pw) // 2, top), fade.resize((pw, ph)))
-        words, em = self.mark["words"], W * .8 / (sum(w["width"] for w in self.mark["words"]) + self.mark["space"])
-        base, x = top + ph * (line + .012), W * .1
-        for w in words:
-            draw_path(card, w["path"], x, base, em, INK)
-            if w["sun"]:
-                cx, cy, r = x + w["sun"][0] * em, base + w["sun"][1] * em, 190 * em
-                ImageDraw.Draw(card).ellipse((cx - r, cy - r, cx + r, cy + r), fill="#ff7a5c")
-            x += (w["width"] + self.mark["space"]) * em
-        (self.out / "bild").mkdir(exist_ok=True)
-        card.resize((1200, 630), Image.Resampling.LANCZOS).save(self.out / "bild/vorschau.jpg", quality=86, optimize=True)
-        icon = Image.new("RGB", (720, 720))
-        colours = even_light(i["rowsLeft"], 20, 1)[2:13]
-        strip = Image.new("RGB", (1, len(colours)))
-        strip.putdata([rgb(c) for c in colours])
-        icon.paste(strip.resize((720, 720), Image.Resampling.BICUBIC))
-        ImageDraw.Draw(icon).ellipse((220, 170, 500, 450), fill="#ff7a5c")
-        icon.resize((180, 180), Image.Resampling.LANCZOS).save(self.out / "bild/apple-touch-icon.png", optimize=True)
+    def pictures(self):
+        """Preview picture for links in chats (1200 x 630) and the icon for the home screen of a phone."""
+        name = self.text["start"]["slides"][0]["wide"]
+        im = Image.open(PHOTOS / f"{name}.jpg").convert("RGB")
+        fx, fy = self.meta[name].get("focus", [.5, .5])
+        w = min(im.width, round(im.height * 1200 / 630))
+        h = round(w * 630 / 1200)
+        x, y = round((im.width - w) * fx), round((im.height - h) * fy)
+        store = CACHE / "bild"
+        store.mkdir(parents=True, exist_ok=True)
+        im.crop((x, y, x + w, y + h)).resize((1200, 630), Image.Resampling.LANCZOS).save(store / "vorschau.jpg", quality=86, optimize=True)
+        sky = Image.open(PHOTOS / "nebel-abendrot.jpg").convert("RGB")
+        icon = sky.crop((0, 200, sky.width, 200 + sky.width)).resize((1, 24), Image.Resampling.BOX).resize((720, 720), Image.Resampling.BICUBIC)
+        ImageDraw.Draw(icon).ellipse((220, 190, 500, 470), fill="#fff4e2")
+        icon.resize((180, 180), Image.Resampling.LANCZOS).save(store / "apple-touch-icon.png", optimize=True)
+        for f in ("vorschau.jpg", "apple-touch-icon.png"):
+            self.put(f"bild/{f}", (store / f).read_bytes())
 
     def write(self):
+        t = self.text
         self.out.mkdir(exist_ok=True)
         self.export_photos()
-        (self.out / "schrift").mkdir(exist_ok=True)
-        for f in (SRC / "fonts").iterdir():
-            shutil.copyfile(f, self.out / "schrift" / f.name)
-        for f in ("style.css", "script.js", "icon.svg"):
-            shutil.copyfile(SRC / f, self.out / f)
+        for f in (*self.own_font, *(SRC / "fonts").glob("OFL*.txt")):
+            self.put(f"schrift/{f.name}", f.read_bytes())
+        self.put("style.css", self.css())
+        for f in ("site.js", "journey.js", "icon.svg"):
+            self.put(f, (SRC / f).read_bytes())
         headers = (SRC / "_headers").read_text("utf-8")
-        if not self.text["searchable"]:  # also covers the photos; robots.txt must keep allowing visits, or nobody reads this
+        if not t["searchable"]:  # also covers the photos; robots.txt must keep allowing visits, or nobody reads this
             headers = headers.replace("/*\n", "/*\n  X-Robots-Tag: noindex\n", 1)
-        (self.out / "_headers").write_text(headers, "utf-8")
-        (self.out / "index.html").write_text(self.main(), "utf-8")
-        (self.out / "impressum.html").write_text(self.legal("impressum.html", "Impressum"), "utf-8")
-        (self.out / "datenschutz.html").write_text(self.legal("datenschutz.html", "Datenschutz"), "utf-8")
-        lost = (SRC / "404.html").read_text("utf-8").replace("{{name}}", esc(self.text["name"]))
-        (self.out / "404.html").write_text(lost.replace("{{light}}", gradient(even_light(self.info[self.text["hero"]["photo"]]["rowsLeft"], 16, 1))), "utf-8")
-        (self.out / "robots.txt").write_text("User-agent: *\nAllow: /\n" + (f'Sitemap: {self.text["domain"]}/sitemap.xml\n' if self.text["domain"] else ""))
-        (self.out / ".nojekyll").touch()  # GitHub Pages: serve the files as they are
-        if self.text["domain"]:
-            (self.out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>{self.text["domain"]}/</loc></url></urlset>\n')
-        self.social_image()
-
-
-def draw_path(card, path, x0, y0, scale, colour):
-    """Fill an SVG path (M, L, H, V, Q, Z as fontTools writes it) with Pillow, even-odd."""
-    mask = Image.new("1", card.size)
-    contour, contours, pos = [], [], (0, 0)
-    for cmd, args in re.findall(r"([MLHVQZ])([^MLHVQZ]*)", path):
-        v = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", args)]
-        if cmd == "M":
-            pos = (v[0], v[1]); contour = [pos]
-            v = v[2:]
-            cmd = "L"
-        if cmd == "L":
-            for i in range(0, len(v), 2):
-                pos = (v[i], v[i + 1]); contour.append(pos)
-        elif cmd == "H":
-            pos = (v[-1], pos[1]); contour.append(pos)
-        elif cmd == "V":
-            pos = (pos[0], v[-1]); contour.append(pos)
-        elif cmd == "Q":
-            for i in range(0, len(v), 4):
-                a, b, c = pos, (v[i], v[i + 1]), (v[i + 2], v[i + 3])
-                for k in range(1, 13):
-                    u = k / 12
-                    contour.append(tuple((1 - u) ** 2 * a[j] + 2 * u * (1 - u) * b[j] + u * u * c[j] for j in (0, 1)))
-                pos = c
-        elif cmd == "Z":
-            contours.append(contour)
-    from PIL import ImageChops
-    for c in contours:
-        one = Image.new("1", card.size)
-        ImageDraw.Draw(one).polygon([(x0 + x * scale, y0 + y * scale) for x, y in c], fill=1)
-        mask = ImageChops.logical_xor(mask, one)
-    card.paste(Image.new("RGB", card.size, colour), mask=mask)
+        self.put("_headers", headers)
+        for file, make in (("index.html", self.home), ("natur.html", self.nature), ("portraets.html", self.portraits), ("events.html", self.events), ("impressum.html", self.legal)):
+            self.put(file, make())
+        lost = (SRC / "404.html").read_text("utf-8")
+        for key, value in {"name": esc(t["name"]), "photo": t["lost"]["photo"], "css": self.stamp("style.css")}.items():
+            lost = lost.replace("{{" + key + "}}", value)
+        self.put("404.html", lost)
+        self.put("robots.txt", "User-agent: *\nAllow: /\n" + (f'Sitemap: {t["domain"]}/sitemap.xml\n' if t["domain"] else ""))
+        self.put(".nojekyll", "")  # GitHub Pages: serve the files as they are
+        if t["domain"]:
+            urls = "".join(f'<url><loc>{t["domain"]}/{p}</loc></url>' for p in ("", "natur", "portraets", "events"))
+            self.put("sitemap.xml", f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
+        self.pictures()
+        # files of an earlier build stay where they are; they are only listed, see main()
+        self.old = sorted(f for f in self.out.rglob("*") if f.is_file() and f not in self.written and f.name != ".DS_Store")
 
 
 def holidays(year):
-    """Public holidays in Baden-Württemberg as (month, day)."""
+    """Public holidays in Baden-Württemberg: {(month, day): name}."""
     a, b, c = year % 19, year // 100, year % 100
     d = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
     e = (32 + 2 * (b % 4) + 2 * (c // 4) - d - c % 4) % 7
     f = d + e - 7 * ((a + 11 * d + 22 * e) // 451) + 114
     easter = dt.date(year, f // 31, f % 31 + 1)
-    moving = [easter + dt.timedelta(n) for n in (-2, 1, 39, 50, 60)]
-    return {(1, 1), (1, 6), (5, 1), (10, 3), (11, 1), (12, 25), (12, 26), *((x.month, x.day) for x in moving)}
+    days = {(1, 1): "Neujahr", (1, 6): "Heilige Drei Könige", (5, 1): "Tag der Arbeit", (10, 3): "Tag der Deutschen Einheit",
+            (11, 1): "Allerheiligen", (12, 25): "1. Weihnachtstag", (12, 26): "2. Weihnachtstag"}
+    for n, name in ((-2, "Karfreitag"), (1, "Ostermontag"), (39, "Christi Himmelfahrt"), (50, "Pfingstmontag"), (60, "Fronleichnam")):
+        x = easter + dt.timedelta(n)
+        days[x.month, x.day] = name
+    return days
 
 
-ICON = {
-    "left": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6"/></svg>',
-    "right": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>',
-}
+def icon(path, box="0 0 24 24"):
+    return f'<svg viewBox="{box}" aria-hidden="true" focusable="false"><path d="{path}"/></svg>'
+
+
+ICON = {"left": icon("M21 12H3m7-7-7 7 7 7"), "right": icon("M3 12h18m-7-7 7 7-7 7"), "close": icon("m5 5 14 14M19 5 5 19"), "menu": icon("M1 4h30M1 12h30M1 20h30", "0 0 32 24")}
+
+# The wire binding of the calendar: double loops and the hanger in the middle
+WIRE = '''<svg class="wire" viewBox="0 0 600 40" aria-hidden="true" focusable="false"><defs><pattern id="loop" width="15" height="40" patternUnits="userSpaceOnUse"><ellipse cx="7.5" cy="31.5" rx="3.5" ry="2.7" fill="#15131f" opacity=".5"/><path d="M5 32V15.5a2.7 2.7 0 0 1 5.4 0V30" fill="none" stroke="#7d7b87" stroke-width="2.4"/><path d="M4.5 31V15.5a2.7 2.7 0 0 1 2.7-2.8" fill="none" stroke="#f3f2f6" stroke-width="1"/></pattern></defs><path d="M0 0h255v40H0zM345 0h255v40H345z" fill="url(#loop)"/><path d="M255 20h22a23 18 0 0 1 46 0h22" fill="none" stroke="#7d7b87" stroke-width="2.6" stroke-linecap="round"/></svg>'''
 
 
 def main():
@@ -643,16 +608,23 @@ def main():
     if not features.check("avif"):
         sys.exit("Pillow has no AVIF support. Update it: pip install --upgrade pillow")
     site = Site(args.private)
+    if site.text["searchable"] and any(q.get("placeholder") for q in site.text["quotes"].values()):
+        sys.exit("content/site.json still has an invented quote. Replace it with a real one before search engines may find the site.")
     site.write()
     size = sum(f.stat().st_size for f in site.out.rglob("*") if f.is_file())
     print(f"{site.out.name}/  {len(site.info)} photos, {size / 1e6:.1f} MB")
-    for name, part, colour, value in site.report:
-        if value < 4.5:
-            print(f"  contrast {value}: {name} {part} {colour}")
+    if site.old:
+        print(f"  {len(site.old)} files of an earlier build are no longer used:", ", ".join(str(f.relative_to(site.out)) for f in site.old[:6]) + (" …" if len(site.old) > 6 else ""))
     c = site.text["contact"]
     missing = [k for k in ("email", "street", "city", "hosting") if not c.get(k)] + ([] if site.text["domain"] else ["domain"])
     if missing:
         print("  still empty in content/site.json:", ", ".join(missing))
+    if not c["email"] and not c["endpoint"]:
+        print("  the message form cannot send yet, it needs contact.email or contact.endpoint")
+    if not site.own_font:
+        print("  no src/fonts/ysabeau.woff2:", "this preview loads the font from Google" if args.private else "visitors see a font of their own system")
+    for w in dict.fromkeys(site.warnings):
+        print("  " + w)
     if not site.text["searchable"]:
         print('  hidden from search engines, set "searchable" to true in content/site.json to change that')
 

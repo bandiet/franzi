@@ -7,3 +7,5 @@ preview/
 .DS_Store
 __pycache__/
 *.pyc
+# Older versions to open offline, see README
+versions/

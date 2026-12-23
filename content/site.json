@@ -1,98 +1,286 @@
 {
   "name": "Franziska Adriana",
+  "role": "Fotografin in Freiburg",
   "domain": "",
   "searchable": false,
   "contact": {
     "email": "",
+    "endpoint": "",
     "phone": "",
     "instagram": "franziska.adriana.photography",
     "street": "",
     "city": "",
-    "hosting": ""
+    "hosting": "Cloudflare, Inc., 101 Townsend St., San Francisco, CA 94107, USA",
+    "transfer": "Dabei können Daten in die USA gelangen. Cloudflare ist nach dem EU-U.S. Data Privacy Framework zertifiziert."
   },
   "seo": {
     "title": "Franziska Adriana – Fotografin in Freiburg",
-    "description": "Fotografie aus Freiburg: Porträts, Hochzeiten, Paare, Familien und Events, dazu Landschaften aus dem Schwarzwald als Kalender, Poster und Postkarte."
+    "description": "Fotografie aus Freiburg: Natur, Porträts, Hochzeiten und Events. Shootings in Freiburg und Umgebung, dazu Wandkalender und Postkarten."
   },
-  "nav": [
-    ["Fotos", "#nebel"],
-    ["Shootings", "#shootings"],
-    ["Kalender", "#kalender"],
-    ["Über mich", "#ueber-mich"],
-    ["Kontakt", "#kontakt"]
-  ],
-  "hero": {
-    "photo": "nebel-muenster",
-    "text": "Fotografie aus Freiburg. Für Menschen, Landschaften und das Licht dazwischen.",
-    "actions": [["Fotos ansehen", "#nebel"], ["Shooting anfragen", "#kontakt"]]
-  },
-  "chapters": [
-    {
-      "id": "nebel",
-      "title": ["Nebel"],
-      "text": "Manchmal verschwindet die ganze Stadt, und nur das Münster schaut noch heraus. Dann renne ich los.",
-      "lead": "nebel-abendrot",
-      "photos": [["nebel-schwarzwald", 0.64], ["nebel-sonne", 0.46], ["nebel-blau", 0.62], ["nebel-tannen", 0.46], ["nebel-paar", 0.50]]
-    },
-    {
-      "id": "goldene-stunde",
-      "title": ["Goldene", "Stunde"],
-      "text": "Am Hirzberg war ich fast zu spät und bin der Sonne hinterhergerannt. Oben blieben mir ein paar Minuten orangefarbenes Licht.",
-      "lead": "gold-muenster",
-      "photos": [["gold-freunde", 0.64], ["gold-hirzberg", 0.66], ["gold-schluchsee", 0.46], ["gold-krokusse", 0.58], ["gold-waldsee", 0.62], ["gold-terrasse", 0.62]]
-    },
-    {
-      "id": "blaue-stunde",
-      "title": ["Blaue", "Stunde"],
-      "text": "Die Sonne ist weg, das Licht noch nicht. Die Stadt wird leise, und aus Menschen werden Silhouetten.",
-      "lead": "blau-baum",
-      "photos": [["blau-bruecke", 0.62], ["blau-bank", 0.60], ["blau-alpen", 0.46], ["blau-bogen", 0.60], ["blau-park", 0.60]]
-    },
-    {
-      "id": "nacht",
-      "title": ["Nacht"],
-      "text": "Nasses Pflaster, Laternen, jemand auf dem Heimweg. Für solche Bilder bleibe ich gern länger draußen.",
-      "lead": "nacht-strasse",
-      "photos": [["nacht-martinstor", 0.66], ["nacht-regen", 0.62], ["nacht-tram", 0.64], ["nacht-venus", 0.60], ["nacht-gasse", 0.62], ["nacht-sterne", 0.62]]
-    }
-  ],
-  "people": {
-    "id": "shootings",
-    "title": "Auf Augenhöhe",
-    "text": "Ich stelle niemanden hin und zähle bis drei. Wir gehen los, reden, und ich fotografiere, wenn es gerade passiert.",
-    "services": [
-      {"id": "portraet", "title": "Porträt", "photo": "mensch-wald", "size": 0.90, "text": "Draußen in deinem Licht oder bei dir zu Hause. Auch für Bewerbung, Band oder Website."},
-      {"id": "hochzeit", "title": "Hochzeit", "photo": "hochzeit", "fallback": "nebel-paar", "size": 0.70, "text": "Der ganze Tag oder nur die Stunde im Standesamt, mit allem, was dazwischen passiert."},
-      {"id": "paare", "title": "Paare", "photo": "blau-paar", "size": 0.86, "text": "Ein Spaziergang am Abend, ihr zwei und das letzte Licht."},
-      {"id": "familie", "title": "Familie & Freunde", "photo": "mensch-goldlicht", "size": 0.90, "text": "Mit Kindern, Hund und Großeltern. Stillhalten muss niemand."},
-      {"id": "event", "title": "Events", "topic": "Event", "photo": "mensch-feuer", "size": 0.86, "text": "Feste, Konzerte, Vereinsabende. Auch wenn es dunkel ist, gerade dann."}
+  "start": {
+    "slides": [
+      {
+        "wide": "gold-schluchsee",
+        "tall": "blau-paar"
+      },
+      {
+        "wide": "nebel-muenster"
+      },
+      {
+        "wide": "gold-freunde"
+      },
+      {
+        "wide": "kal-gewitter"
+      },
+      {
+        "wide": "nebel-abendrot"
+      },
+      {
+        "wide": "stadt-panorama",
+        "tall": "gold-muenster"
+      }
     ],
-    "other": "Etwas anderes im Kopf? Tiere, Räume, dein Laden: Frag mich einfach."
+    "links": [
+      [
+        "Arbeiten",
+        "#arbeiten"
+      ],
+      [
+        "Shootings",
+        "#shootings"
+      ],
+      [
+        "Shop",
+        "#shop"
+      ]
+    ]
   },
-  "calendar": {
-    "id": "kalender",
-    "year": 2027,
-    "title": "Ein Jahr Freiburg",
-    "text": "Mein Wandkalender mit Motiven aus Freiburg und dem Schwarzwald. Blättere durch: Die Bilder hier sind Beispiele.",
-    "extra": "Einzelne Fotos gibt es auch als Poster oder Postkarte. Öffne dafür ein Bild und wähle „Als Print anfragen“.",
-    "action": "Kalender anfragen",
-    "cover": "nebel-muenster",
-    "months": ["kal-winter", "kal-alpen", "kal-krokus", "kal-glyzinie", "kal-rosen", "kal-mohn", "kal-gewitter", "kal-schwabentor", "blau-bruecke", "kal-pavillon", "nebel-abendrot", "nacht-tram"]
+  "work": {
+    "title": "Arbeiten",
+    "tiles": [
+      {
+        "title": "Natur",
+        "page": "natur",
+        "photo": "wolken-panorama",
+        "move": "pan"
+      },
+      {
+        "title": "Porträts",
+        "page": "portraets",
+        "photo": "mensch-wald",
+        "move": "down"
+      },
+      {
+        "title": "Events",
+        "page": "events",
+        "photo": "feuer-bogen",
+        "move": "up"
+      }
+    ]
   },
-  "about": {
-    "id": "ueber-mich",
-    "photo": "spiegel",
-    "title": "Hallo, ich bin Franziska.",
-    "text": [
-      "Wetter fasziniert mich schon immer: Nebel, der in die Stadt zieht, ein Gewitter über dem Kaiserstuhl, das violette Licht nach Sonnenuntergang. Meine Kamera nehme ich deshalb auch auf Spaziergänge mit, für alle Fälle.",
-      "Angefangen habe ich mit Landschaften. Inzwischen fotografiere ich genauso gern Menschen, beim Porträt, auf einer Hochzeit oder mitten in einer Feuershow. Oft kommen wir erst ins Gespräch, und das Bild ergibt sich dann von selbst."
+  "shootings": {
+    "title": "Shootings",
+    "text": "Porträts, Paare, Familien, Hochzeiten und Feste, in Freiburg und Umgebung.",
+    "action": "Shooting anfragen",
+    "wall": [
+      {
+        "photo": "laterne",
+        "place": "left"
+      },
+      {
+        "photo": "mensch-goldlicht",
+        "place": "right"
+      },
+      {
+        "quote": "ruhe"
+      },
+      {
+        "film": "saxophon",
+        "place": "tall"
+      },
+      {
+        "photo": "feuer-fackel",
+        "place": "small"
+      },
+      {
+        "photo": "aussicht",
+        "place": "full"
+      },
+      {
+        "quote": "auge",
+        "place": "beside"
+      },
+      {
+        "photo": "cafe",
+        "place": "right"
+      },
+      {
+        "photo": "nebel-paar",
+        "place": "wide"
+      },
+      {
+        "photo": "hochzeit",
+        "place": "shift"
+      },
+      {
+        "quote": "freiburg"
+      }
+    ]
+  },
+  "quotes": {
+    "ruhe": {
+      "text": "Franzi hat mir sofort die Nervosität genommen, und sie hat ein perfektes Auge für den richtigen Blickwinkel.",
+      "from": "Platzhalter für ein echtes Zitat",
+      "placeholder": true
+    },
+    "auge": {
+      "text": "Du hast einfach immer das perfekte Auge, um solch schöne Momente einzufangen.",
+      "from": "Lokalverein Innenstadt Freiburg, auf Instagram"
+    },
+    "freiburg": {
+      "text": "In deinen Bildern wird ja sogar Freiburg schön.",
+      "from": "Kommentar auf Instagram"
+    }
+  },
+  "shop": {
+    "title": "Shop",
+    "products": [
+      {
+        "type": "calendar",
+        "id": "kalender",
+        "short": "Kalender",
+        "title": "Freiburg 2027",
+        "year": 2027,
+        "place": "Freiburg",
+        "text": "Zwölf Monate aus Freiburg und dem Schwarzwald, als Wandkalender.",
+        "action": "Kalender anfragen",
+        "message": "Hallo Franziska, ich interessiere mich für den Kalender 2027.",
+        "cover": "nebel-muenster",
+        "months": [
+          "kal-winter",
+          "kal-alpen",
+          "kal-krokus",
+          "kal-glyzinie",
+          "kal-rosen",
+          "kal-mohn",
+          "kal-gewitter",
+          "kal-schwabentor",
+          "blau-bruecke",
+          "kal-pavillon",
+          "nebel-abendrot",
+          "nacht-tram"
+        ]
+      },
+      {
+        "type": "cards",
+        "id": "postkarten",
+        "short": "Postkarten",
+        "title": "Postkarten",
+        "text": "Nebel, Münster, blaue Stunde: zum Verschicken oder zum Behalten.",
+        "action": "Postkarten anfragen",
+        "message": "Hallo Franziska, ich interessiere mich für deine Postkarten.",
+        "photos": [
+          "nebel-gold",
+          "blau-bruecke",
+          "gold-schluchsee",
+          "nacht-tram",
+          "gold-muenster",
+          "nebel-sonne",
+          "gold-krokusse"
+        ]
+      }
     ]
   },
   "form": {
-    "id": "kontakt",
-    "photo": "mond",
-    "title": "Erzähl mir von deiner Idee",
-    "text": "Ich melde mich mit Vorschlägen zu Ort, Licht und Preis.",
-    "topics": ["Porträt", "Hochzeit", "Paare", "Familie & Freunde", "Event", "Kalender", "Print", "Etwas anderes"]
+    "title": "Schreib Franziska",
+    "photo": "spiegel",
+    "crop": [0.31, 0.375, 0.38],
+    "text": "Franziska Adriana fotografiert in Freiburg und Umgebung: Menschen, Feste und die Landschaft vor der Haustür.",
+    "chat": "Auf Instagram schreiben",
+    "message": "Deine Nachricht",
+    "mail": "Deine Mail",
+    "send": "Senden"
+  },
+  "portraits": {
+    "title": "Porträts",
+    "open": "mensch-wald",
+    "fire": [
+      "feuer-kraft",
+      "feuer-lachen",
+      "feuer-fackel",
+      "mensch-feuer",
+      "feuer-ueber-kopf",
+      "feuer-rauch"
+    ],
+    "wall": [
+      {
+        "photo": "blau-paar",
+        "place": "left"
+      },
+      {
+        "photo": "maler",
+        "place": "right"
+      },
+      {
+        "photo": "see-balance",
+        "place": "full"
+      },
+      {
+        "photo": "cafe",
+        "place": "left"
+      },
+      {
+        "photo": "gold-freunde",
+        "place": "right"
+      },
+      {
+        "photo": "felsen",
+        "place": "left"
+      },
+      {
+        "photo": "nacht-regen",
+        "place": "right"
+      }
+    ],
+    "description": "Porträts, Paare und Freunde: Fotos von Franziska Adriana, Fotografin in Freiburg."
+  },
+  "events": {
+    "title": "Events",
+    "open": "feuer-bogen",
+    "dance": [
+      "feuertanz-1",
+      "feuertanz-2",
+      "feuertanz-3",
+      "feuertanz-4",
+      "feuertanz-5",
+      "feuertanz-6"
+    ],
+    "bridge": [
+      "bruecke-1",
+      "bruecke-2",
+      "bruecke-3"
+    ],
+    "wall": [
+      {
+        "photo": "feuer-handstand",
+        "place": "left"
+      },
+      {
+        "film": "saxophon",
+        "place": "high"
+      },
+      {
+        "photo": "saxophon",
+        "place": "shift"
+      },
+      {
+        "photo": "hochzeit",
+        "place": "full"
+      }
+    ],
+    "description": "Feuershow, Konzert auf der Brücke, Feste: Eventfotos von Franziska Adriana, Fotografin in Freiburg."
+  },
+  "lost": {
+    "photo": "nebel-gold"
   }
 }
