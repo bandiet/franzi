@@ -500,7 +500,8 @@ class Site:
             "policy": "; ".join(f"{k} {v}" for k, v in policy.items()), "file": file.removesuffix(".html"),
             "load": '<div class="load" aria-hidden="true"><i></i></div>' if load else "", "top": top, "body": body, "foot": foot,
             "menu": "" if back else self.menu(), "contact": "" if file == "natur.html" else self.contact(), "css": self.stamp("style.css"),
-            "js": "".join(f'<script src="{self.stamp(s)}" defer></script>' for s in ("site.js", *scripts)),
+            # the page waits for site.js before it appears: Chrome only fades from page to page when the script was there first
+            "js": f'<script src="{self.stamp("site.js")}" defer blocking="render"></script>' + "".join(f'<script src="{self.stamp(s)}" defer></script>' for s in scripts),
             "robots": '<meta name="robots" content="noindex">' if file == "impressum.html" or not t["searchable"] else ""}
         return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], (SRC / "page.html").read_text("utf-8"))
 
