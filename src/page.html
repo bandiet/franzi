@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="theme-color" content="{{theme}}">
+{{robots}}<meta property="og:type" content="website"><meta property="og:locale" content="de_DE">
+<meta property="og:title" content="{{title}}"><meta property="og:description" content="{{description}}">
+{{social}}<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="bild/apple-touch-icon.png">
+<link rel="preload" href="schrift/fa-sans-light.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{css}}">
+<script src="{{js}}" defer></script>
+{{extra}}
+</head>
+<body class="page page--{{file}}">
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<header class="bar">
+  <a class="bar__name" href="{{home}}" aria-label="{{name}}, zur Startseite">{{wordmark}}</a>
+  <nav class="bar__nav" aria-label="Hauptmenü"><ul role="list">{{nav}}</ul></nav>
+  <button class="bar__menu" type="button" popovertarget="menu">Menü</button>
+</header>
+<nav class="menu" id="menu" popover aria-label="Menü">
+  <button class="menu__close" type="button" popovertarget="menu" popovertargetaction="hide">Schließen</button>
+  <ul role="list">{{nav}}</ul>
+</nav>
+<main id="inhalt">{{body}}</main>
+<footer class="foot">
+  <p>© {{year}} {{name}}. Alle Fotos sind urheberrechtlich geschützt.</p>
+  <ul role="list">
+    <li><a href="https://www.instagram.com/{{instagram}}/" rel="noopener">Instagram</a></li>
+    <li><a href="impressum.html">Impressum</a></li>
+    <li><a href="datenschutz.html">Datenschutz</a></li>
+  </ul>
+</footer>
+</body>
+</html>

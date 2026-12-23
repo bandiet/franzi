@@ -1,0 +1,51 @@
+{
+  "nebel-muenster":    {"title": "Das Münster über den Wolken", "line": 0.315, "alt": "Die Turmspitze des Freiburger Münsters ragt aus einem Wolkenmeer, darüber ein Abendhimmel in Rosa und hellem Blau."},
+  "nebel-abendrot":    {"title": "Wolkenmeer über Freiburg", "line": 0.444, "alt": "Rotes Abendlicht über einem Wolkenmeer, am Horizont ein dunkler Bergrücken, vorne kahle Baumkronen."},
+  "nebel-schwarzwald": {"title": "Über den Wolken, Schwarzwald", "line": 0.425, "alt": "Die Sonne berührt den Horizont über einem Wolkenmeer, links verschneite Hänge und Tannen im Schwarzwald."},
+  "nebel-sonne":       {"title": "Der Nebel zieht in die Stadt", "line": 0.35, "alt": "Tief stehende Sonne über Nebelschwaden, vorne ein dunkler bewaldeter Hügel, rechts der Münsterturm im Dunst."},
+  "nebel-blau":        {"title": "Nebel zur blauen Stunde", "line": 0.39, "alt": "Ein bewaldeter Hügel schwimmt über dichtem Nebel, alles in Blau, unten kahle Bäume."},
+  "nebel-tannen":      {"title": "Tannen im Nebel", "line": 0.30, "alt": "Nebel zieht durch einen herbstlichen Wald, einzelne grüne Tannen ragen heraus."},
+  "nebel-paar":        {"title": "Zu zweit über den Wolken", "line": 0.41, "eyes": 0.475, "alt": "Zwei Menschen stehen nebeneinander auf einer Bergwiese über den Wolken, der Himmel leuchtet violett und orange."},
+
+  "gold-muenster":     {"title": "Die Sonne hinterm Münster", "line": 0.565, "alt": "Die Sonne steht genau hinter dem durchbrochenen Turmhelm des Freiburger Münsters, der Himmel ist tief orange."},
+  "gold-freunde":      {"title": "Fast schon Sommer", "line": 0.48, "alt": "Zwei Menschen sitzen als Silhouetten über der Stadt, hinter der Schulter des einen geht die Sonne unter."},
+  "gold-schluchsee":   {"title": "Am Schluchsee", "line": 0.49, "alt": "Silhouette eines Menschen mit ausgebreiteten Armen am Ufer des Schluchsees bei Sonnenuntergang."},
+  "gold-hirzberg":     {"title": "Hirzberg, kurz vor Sonnenuntergang", "line": 0.60, "alt": "Ein Mensch sitzt unter großen Bäumen im roten Laub, die letzte Sonne färbt alles orange."},
+  "gold-krokusse":     {"title": "Krokusse im Stadtgarten", "line": 0.418, "alt": "Eine Wiese voller violetter Krokusse, die tief stehende Sonne blitzt hinter einem Baum hervor."},
+  "gold-waldsee":      {"title": "Waldsee im Oktober", "line": 0.73, "alt": "Ein kleiner Pavillon am Waldsee zwischen gelben Herbstbäumen, die sich im Wasser spiegeln."},
+  "gold-terrasse":     {"title": "Blutrote Sonne", "line": 0.51, "alt": "Zwei Menschen auf einer Terrasse über der Stadt strecken die Arme nach der blutroten Sonne aus, daneben alte Laternen."},
+
+  "blau-baum":         {"title": "Zu zweit unterm Baum", "line": 0.70, "alt": "Zwei Menschen stehen unter einem großen Baum und schauen in die blaue Dämmerung."},
+  "blau-bruecke":      {"title": "Auf der Blauen Brücke", "line": 0.59, "alt": "Die Blaue Brücke in Freiburg mit den Doppeltürmen der Herz-Jesu-Kirche vor rosa Wolken, auf dem Brückenbogen steht ein Mensch."},
+  "blau-bank":         {"title": "Bank mit Münsterblick", "line": 0.645, "alt": "Zwei Menschen sitzen auf einer Bank über der Stadt, vor ihnen der Münsterturm in der blauen Dämmerung."},
+  "blau-bogen":        {"title": "Wenn es abends endlich abkühlt", "line": 0.61, "alt": "Ein Mensch steht als Silhouette auf dem Stahlbogen einer Brücke, dahinter ein rosa Wolkenhimmel."},
+  "blau-alpen":        {"title": "Alpensicht vom Schwarzwald", "line": 0.48, "alt": "Blick über bewaldete Höhen des Schwarzwalds auf die schneebedeckten Alpen, darüber ein heller Streifen Himmel."},
+  "blau-park":         {"title": "Nebel im Park", "line": 0.775, "alt": "Ein Park im Nebel, alles in Blau, in der Ferne steht ein einzelner Mensch."},
+
+  "nacht-strasse":     {"title": "Winternebel", "line": 0.60, "alt": "Straßenlaternen leuchten im Nebel über einer leeren Straße, zwei Menschen gehen auf dem Gehweg."},
+  "nacht-martinstor":  {"title": "Martinstor im Regen", "line": 0.745, "alt": "Das Martinstor im Regen, die Lichter spiegeln sich auf dem nassen Pflaster, vorne ein Mensch mit Schirm."},
+  "nacht-tram":        {"title": "Straßenbahn im Regen", "line": 0.77, "alt": "Eine Straßenbahn fährt durch die nasse Altstadt, links leuchtet eine Laterne, hinten steht der Münsterturm im Dunst."},
+  "nacht-gasse":       {"title": "Novembernacht", "line": 0.78, "alt": "Eine rot beleuchtete Gasse im Novembernebel, im Hintergrund ein altes Stadttor."},
+  "nacht-regen":       {"title": "Herbstregen", "line": 0.69, "alt": "Zwei Menschen stehen eng beieinander unter Herbstbäumen im Regen, ein Scheinwerfer leuchtet sie an."},
+  "nacht-venus":       {"title": "Radeln unter Mond und Venus", "line": 0.69, "alt": "Schwarz-Weiß-Foto: ein Mensch auf dem Fahrrad unter Mond und Venus, dahinter die Doppeltürme der Herz-Jesu-Kirche."},
+  "nacht-sterne":      {"title": "Lichter im Novembernebel", "line": 0.70, "alt": "Lichterketten und rote Sterne über einer nebligen Altstadtstraße, ein Mensch auf dem Fahrrad von hinten."},
+
+  "mensch-wald":       {"title": "Mit Hund auf dem Kandel", "eyes": 0.36, "alt": "Eine Frau und ein weißer Hund stehen auf einem Waldweg, Sonnenstrahlen fallen durch die Bäume."},
+  "mensch-feuer":      {"title": "Feuertanz auf der Blauen Brücke", "eyes": 0.20, "alt": "Eine Frau lacht herzlich, in den Händen einen brennenden Stab, links und rechts von ihr schlagen Flammen."},
+  "mensch-goldlicht":  {"title": "Abendlicht zu dritt", "eyes": 0.395, "alt": "Zwei Menschen lehnen im goldenen Abendlicht an einem Steintisch, ein weißer Hund schmiegt sich an sie."},
+  "blau-paar":         {"title": "Stille nach Sonnenuntergang", "eyes": 0.455, "alt": "Ein Paar als Silhouette vor orangefarbenem Abendhimmel, zwischen ihnen der Münsterturm."},
+  "hochzeit":          {"title": "Seifenblasen nach dem Jawort", "eyes": 0.43, "private": true, "alt": "Ein Brautpaar lacht sich an, Seifenblasen schweben durch die Luft."},
+
+  "kal-winter":        {"title": "Ein Wintertag in Freiburg", "alt": "Der Münsterturm im Winter, gerahmt von verschneiten Zweigen."},
+  "kal-alpen":         {"title": "Alpensicht im Winter", "alt": "Verschneite Schwarzwaldhöhen mit einzelnen Höfen, am Horizont die Alpen."},
+  "kal-krokus":        {"title": "Krokusse im Stadtgarten", "alt": "Violette Krokusse im Gegenlicht."},
+  "kal-glyzinie":      {"title": "Glyzinie am Alten Wiehrebahnhof", "alt": "Eine alte Glyzinie in voller Blüte, die Sonne blitzt durch die Zweige."},
+  "kal-rosen":         {"title": "Unerwartetes Abendrot", "alt": "Abendrot über den Dächern der Altstadt und dem Münster, vorne blühende Sträucher."},
+  "kal-mohn":          {"title": "Mohn am Wegrand", "alt": "Mohnblumen im hohen Gras, dahinter Häuser und Weinberge in der Abendsonne."},
+  "kal-gewitter":      {"title": "Gewitter zur blauen Stunde", "alt": "Ein Blitz über dem Münster und der Freiburger Altstadt."},
+  "kal-schwabentor":   {"title": "Schwabentor", "alt": "Das Schwabentor vor einem glühenden Sonnenuntergang."},
+  "kal-pavillon":      {"title": "Pavillon am Waldsee", "alt": "Der Pavillon am Waldsee spiegelt sich im Wasser, ringsum Herbstlaub."},
+
+  "spiegel":           {"title": "Selbstporträt im Spiegelzelt", "alt": "Franziska fotografiert sich in einem alten Spiegel mit buntem Glas und dunklem Holz, blaue Lichtstrahlen fallen auf sie."},
+  "mond":              {"title": "Mondaufgang in fünf Bildern", "alt": "Fünf Aufnahmen des Vollmonds, der hinter Tannen aufsteigt, auf schwarzem Grund."}
+}

@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers, static files only. Connect the GitHub repo in the Cloudflare dashboard; no build command needed.
+  "name": "franzi",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./docs", "not_found_handling": "404-page" }
+}

@@ -1,0 +1,9 @@
+# Photos that must not be published (waiting for consent of the people in them)
+photos/private/
+# Local preview build that may contain those photos
+preview/
+# Build cache
+.cache/
+.DS_Store
+__pycache__/
+*.pyc
