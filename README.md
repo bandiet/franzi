@@ -71,6 +71,7 @@ This writes to `preview/`, which git ignores. After the couple has agreed: move 
 - [ ] Franziska has approved all texts. They are drafts in her name.
 - [ ] People who can be recognised agree to be shown.
 - [ ] Impressum and Datenschutz have been checked. They are drafts, not legal advice.
+- [ ] `searchable` in `site.json`: change it to `true` as the last step. Until then the site asks search engines not to list it or its photos. Anyone with the link can still open it.
 
 ## Hosting
 

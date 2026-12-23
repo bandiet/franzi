@@ -509,7 +509,7 @@ class Site:
             "wordmark": self.wordmark(), "body": body, "name": esc(t["name"]), "year": str(dt.date.today().year), "file": file.removesuffix(".html"),
             "instagram": esc(t["contact"]["instagram"]), "css": self.stamp("style.css"), "js": self.stamp("script.js"),
             "theme": self.info[t["hero"]["photo"]]["top"] if file == "index.html" else PAPER,
-            "robots": '<meta name="robots" content="noindex">' if file != "index.html" else ""}
+            "robots": '<meta name="robots" content="noindex">' if file != "index.html" or not t["searchable"] else ""}
         page = (SRC / "page.html").read_text("utf-8")
         return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], page)
 
@@ -567,8 +567,12 @@ class Site:
         (self.out / "schrift").mkdir(exist_ok=True)
         for f in (SRC / "fonts").iterdir():
             shutil.copyfile(f, self.out / "schrift" / f.name)
-        for f in ("style.css", "script.js", "icon.svg", "_headers"):
+        for f in ("style.css", "script.js", "icon.svg"):
             shutil.copyfile(SRC / f, self.out / f)
+        headers = (SRC / "_headers").read_text("utf-8")
+        if not self.text["searchable"]:  # also covers the photos; robots.txt must keep allowing visits, or nobody reads this
+            headers = headers.replace("/*\n", "/*\n  X-Robots-Tag: noindex\n", 1)
+        (self.out / "_headers").write_text(headers, "utf-8")
         (self.out / "index.html").write_text(self.main(), "utf-8")
         (self.out / "impressum.html").write_text(self.legal("impressum.html", "Impressum"), "utf-8")
         (self.out / "datenschutz.html").write_text(self.legal("datenschutz.html", "Datenschutz"), "utf-8")
@@ -649,6 +653,8 @@ def main():
     missing = [k for k in ("email", "street", "city", "hosting") if not c.get(k)] + ([] if site.text["domain"] else ["domain"])
     if missing:
         print("  still empty in content/site.json:", ", ".join(missing))
+    if not site.text["searchable"]:
+        print('  hidden from search engines, set "searchable" to true in content/site.json to change that')
 
 
 if __name__ == "__main__":
