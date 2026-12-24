@@ -40,7 +40,9 @@ MONTHS = "Januar Februar März April Mai Juni Juli August September Oktober Nove
 # the only inline script, allowed by its hash: tells the styles that scripts run, and whether the visitor wants less movement
 START = ('{let c=document.documentElement.classList,s;try{s=sessionStorage.still}catch{}c.add("js");'
          'if(s?s=="1":matchMedia("(prefers-reduced-motion:reduce)").matches)c.add("still")}')
-FONT = "https://fonts.googleapis.com/css2?family=Ysabeau:ital,wght@0,200..700;1,200..700&display=swap"
+FONT = "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400&family=Barlow:wght@400;500&display=swap"
+FONTS = {"barlow-condensed-300": ("Barlow Condensed", 300), "barlow-condensed-400": ("Barlow Condensed", 400), "barlow-400": ("Barlow", 400), "barlow-500": ("Barlow", 500)}
+WHITE = "#f8f7f5"  # the wall behind the three tiles
 esc = html.escape
 
 
@@ -156,7 +158,7 @@ class Site:
         read = lambda f: json.loads((ROOT / "content" / f).read_text("utf-8"))
         self.text, self.meta, self.walk = read("site.json"), read("photos.json"), read("walk.json")
         self.info, self.parts, self.written, self.warnings = {}, {}, set(), []
-        self.own_font = sorted((SRC / "fonts").glob("ysabeau*.woff2"), key=lambda f: "italic" in f.stem)
+        self.own_font = [f for f in (SRC / "fonts" / f"{n}.woff2" for n in FONTS) if f.exists()]
 
     # files -------------------------------------------------------
 
@@ -177,7 +179,7 @@ class Site:
         names = [n for s in t["start"]["slides"] for n in s.values()] + [x["photo"] for x in t["work"]["tiles"]] + [t["form"]["photo"], t["lost"]["photo"]]
         for part in (t["shootings"], t["portraits"], t["events"]):
             names += [x["photo"] for x in part["wall"] if "photo" in x and self.allowed(x)]
-        names += [t["portraits"]["open"], *t["portraits"]["fire"], t["events"]["open"], *t["events"]["dance"], *t["events"]["bridge"]]
+        names += [t["portraits"]["open"], *t["portraits"]["fire"], t["events"]["open"], *t["events"]["dance"]]
         for p in t["shop"]["products"]:
             names += [p["cover"], *p["months"]] if p["type"] == "calendar" else p["photos"]
         return list(dict.fromkeys(names + self.walk["photos"]))
@@ -230,14 +232,14 @@ class Site:
 
     PLACES = {  # size of every frame on wide and on tall screens, only used to choose the file
         "left": (("48vw", "60vw"), ("92vw", "115vw")), "right": (("38vw", "50vw"), ("74vw", "98vw")), "small": (("31vw", "41vw"), ("60vw", "80vw")),
-        "tall": (("31vw", "55vw"), ("68vw", "120vw")), "full": (("100vw", "100vh"), ("100vw", "125vw")), "wide": (("63vw", "42vw"), ("100vw", "67vw")), "shift": (("63vw", "42vw"), ("100vw", "67vw")),
+        "tall": (("31vw", "55vw"), ("68vw", "120vw")), "full": (("100vw", "100vh"), ("100vw", "125vw")), "wide": (("75vw", "50vw"), ("100vw", "67vw")), "shift": (("63vw", "42vw"), ("100vw", "67vw")),
         }
 
-    def frame(self, item, n):
+    def frame(self, item):
         if "film" in item:
             return f'<figure class="frame at-{item["place"]}">{self.film(item["film"])}</figure>'
         name, place = item["photo"], item["place"]
-        return (f'<figure class="frame at-{place}" data-move="{item.get("move", ("up", "down")[n % 2])}" style="{self.focus(name)}">'
+        return (f'<figure class="frame at-{place}" data-move style="{self.focus(name)}">'
                 f'{self.picture(name, self.cover(name, *self.PLACES[place]))}</figure>')
 
     def film(self, name):
@@ -247,20 +249,24 @@ class Site:
         return (f'<video data-film src="film/{name}.mp4" poster="film/{name}.jpg" width="{note["size"][0]}" height="{note["size"][1]}" '
                 f'muted loop playsinline preload="none" disablepictureinpicture aria-label="{esc(note["alt"])}"></video>')
 
-    def quote(self, key, place):
-        q = self.text["quotes"][key]
-        if q.get("placeholder"):
-            self.warnings.append(f'quote "{key}" is invented and marked as a placeholder')
-        return f'<blockquote class="quote at-{place}"><p>„{esc(q["text"])}“</p><footer>{esc(q["from"])}</footer></blockquote>'
+    def story(self, keys, place):
+        """Quotes in one box. They give way to each other like a story on Instagram: one bar for each, tap for the next."""
+        cards = []
+        for key in keys:
+            q = self.text["quotes"][key]
+            if q.get("placeholder"):
+                self.warnings.append(f'quote "{key}" is invented and marked as a placeholder')
+            cards.append(f'<blockquote class="quote"><p>„{esc(q["text"])}“</p><footer>{esc(q["from"])}</footer></blockquote>')
+        return (f'<section class="story at-{place}" data-story aria-label="Stimmen"><p class="story__bars" aria-hidden="true">{"<i></i>" * len(keys)}</p>'
+                f'<div class="story__cards">{"".join(cards)}</div><button type="button" data-step="-1" aria-label="Voriges Zitat"></button><button type="button" data-step="1" aria-label="Nächstes Zitat"></button></section>')
 
     def wall(self, items):
-        out, n = [], 0
+        out = []
         for item in items:
-            if "quote" in item:
-                out.append(self.quote(item["quote"], item.get("place", "row")))
+            if "quotes" in item:
+                out.append(self.story(item["quotes"], item["place"]))
             elif self.allowed(item):
-                out.append(self.frame(item, n))
-                n += 1
+                out.append(self.frame(item))
         return f'<div class="wall">{"".join(out)}</div>' if out else ""
 
     def chat(self):
@@ -291,22 +297,23 @@ class Site:
             slides.append(f'<div class="slide" {self.first(s["wide"], s.get("tall"))}>{plain}</div>')
         links = "".join(f'<li><a href="{href}">{esc(label)}</a></li>' for label, href in t["start"]["links"])
         tiles = "".join(
-            f'<li><a class="tile" href="{x["page"]}.html" data-tile="{x["page"]}"><span class="frame" data-move="{x["move"]}" style="{self.focus(x["photo"])}">'
+            f'<li><a class="tile" href="{x["page"]}.html"><span class="frame" data-move style="{self.focus(x["photo"])}">'
             f'{self.picture(x["photo"], self.cover(x["photo"], ("31vw", "74vh"), ("92vw", "27vh")), alt="")}</span>'
             f'<span class="tile__name">{esc(x["title"])}</span></a></li>' for x in t["work"]["tiles"])
         s = t["shootings"]
+        # The three words lie on the start photo, stop at the top of the screen and become the heading of the part below them, see src/site.js.
+        # The headings in the sections are for screen readers, and for everybody when nothing moves.
         body = f'''
 <section class="hero" id="start" data-hero>
   <div class="hero__slides">{"".join(slides)}</div>
   <h1 class="sr">{esc(t["name"])}, {esc(t["role"])}</h1>
-  <p class="hero__role" aria-hidden="true">{esc(t["role"])}</p>
-  <nav class="hero__nav" aria-label="Bereiche"><ul role="list">{links}</ul></nav>
 </section>
-<section class="work" id="arbeiten">
+<nav class="words" aria-label="Bereiche" data-words><ul role="list">{links}</ul></nav>
+<section class="work" id="fotos" data-ground="{WHITE}" style="--wall:{WHITE}">
   <h2>{esc(t["work"]["title"])}</h2>
   <ul class="tiles" role="list">{tiles}</ul>
 </section>
-<section class="shootings" id="shootings">
+<section class="shootings" id="shootings" data-ground="#000000">
   <header class="head"><h2>{esc(s["title"])}</h2><p>{esc(s["text"])}</p></header>
   {self.wall(s["wall"])}
   <p class="stay">{self.ask(s["action"])}</p>
@@ -319,23 +326,19 @@ class Site:
         s = self.text["shop"]
         makers = {"calendar": self.calendar, "cards": self.cards}
         items, parts = s["products"], []
-        for n, p in enumerate(items):
-            go = ""
-            if n:
-                go += f'<a class="go go--back" href="#{items[n - 1]["id"]}" data-go="{n - 1}">{ICON["left"]}<span>{esc(items[n - 1]["short"])}</span></a>'
-            if n + 1 < len(items):
-                go += f'<a class="go go--on" href="#{items[n + 1]["id"]}" data-go="{n + 1}"><span>{esc(items[n + 1]["short"])}</span>{ICON["right"]}</a>'
+        for p in items:
             parts.append(f'''
     <article class="product product--{p["type"]}" id="{p["id"]}">
       <div class="product__show">{makers[p["type"]](p)}</div>
       <div class="product__text"><h3>{esc(p["title"])}</h3><p>{esc(p["text"])}</p><p>{self.ask(p["action"], p["message"], "pill pill--dark")}</p></div>
-      {go}
     </article>''')
+        go = "".join(f'<button class="go" type="button" data-go="{n}">{ICON["left"]}<span>{esc(p["short"])}</span>{ICON["right"]}</button>' for n, p in enumerate(items))
         wall = self.wall_colour(items[0]["cover"])
         return f'''
-<section class="shop" id="shop" data-shop data-wall="{wall}" style="--wall:{wall}">
+<section class="shop" id="shop" data-shop data-ground="{wall}" style="--wall:{wall}">
   <h2>{esc(s["title"])}</h2>
   <div class="shelf" data-shelf>{"".join(parts)}</div>
+  <p class="turn">{go}</p>
 </section>'''
 
     def wall_colour(self, name):
@@ -371,7 +374,7 @@ class Site:
     def end(self, action=True):
         """The end of a work page: the button for a shooting and the way back."""
         ask = self.ask(self.text["shootings"]["action"]) if action else ""
-        return f'<footer class="end">{ask}<a class="end__back" href="./#arbeiten" data-back>{ICON["left"]}<span>Zurück</span></a><p class="tiny">{" ".join(self.LEGAL)}</p></footer>'
+        return f'<footer class="end">{ask}<a class="end__back" href="./#fotos" data-back>{ICON["left"]}<span>Zurück</span></a><p class="tiny">{" ".join(self.LEGAL)}</p></footer>'
 
     def opening(self, name, title, cls=""):
         return f'''
@@ -391,15 +394,10 @@ class Site:
 
     def events(self):
         p = self.text["events"]
-
-        def flick(names, cls, sizes):
-            shots = "".join(self.picture(n, sizes, alt=None if k == 0 else "") for k, n in enumerate(names))
-            return f'<section class="flick flick--{cls}" data-flick><div class="flick__stage">{shots}</div></section>'
+        dance = "".join(f'<figure>{self.picture(n, "(min-aspect-ratio: 1/1) 75vh, 100vw")}</figure>' for n in p["dance"])
         body = f'''{self.opening(p["open"], p["title"], " through--still")}
-{flick(p["dance"], "tall", "(min-aspect-ratio: 1/1) 75vh, 100vw")}
-{self.wall(p["wall"][:3])}
-{flick(p["bridge"], "wide", "max(100vw, 146vh)")}
-{self.wall(p["wall"][3:])}
+<section class="dance" data-dance><div class="dance__stage"><div class="dance__line">{dance}</div></div></section>
+{self.wall(p["wall"])}
 {self.end()}'''
         return self.page("events.html", f'{p["title"]} – {self.text["name"]}', p["description"], body, back=True, load=True)
 
@@ -482,13 +480,13 @@ class Site:
                       f'<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">')
         remote = self.private and not self.own_font  # only the local preview may ask Google for the font, the public site never does
         font = f'<link rel="stylesheet" href="{esc(FONT)}">' if remote else "".join(
-            f'<link rel="preload" href="schrift/{f.name}" as="font" type="font/woff2" crossorigin>' for f in self.own_font[:1])
+            f'<link rel="preload" href="schrift/{f.name}" as="font" type="font/woff2" crossorigin>' for f in self.own_font[:3])
         policy = {"default-src": "'self'", "script-src": f"'self' 'sha256-{base64.b64encode(hashlib.sha256(START.encode()).digest()).decode()}'",
                   "style-src": "'self' 'unsafe-inline'" + (" https://fonts.googleapis.com" if remote else ""),
                   "font-src": "'self'" + (" https://fonts.gstatic.com" if remote else ""), "img-src": "'self' data: blob:",
                   "connect-src": " ".join(["'self'", *re.findall(r"https://[^/]+", c["endpoint"])]), "base-uri": "'self'", "form-action": "'self'"}
         if back:
-            top = f'<a class="back" href="./#arbeiten" data-back>{ICON["left"]}<span>Zurück</span></a>'
+            top = f'<a class="back" href="./#fotos" data-back>{ICON["left"]}<span>Zurück</span></a>'
             foot = ""
         else:
             top = (f'<a class="logo" href="./"><b>{esc(t["name"])}</b></a>'
@@ -506,8 +504,8 @@ class Site:
         return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], (SRC / "page.html").read_text("utf-8"))
 
     def css(self):
-        faces = "".join(f'@font-face {{ font-family: Ysabeau; font-weight: 200 700; font-style: {"italic" if "italic" in f.stem else "normal"}; '
-                        f'font-display: swap; src: url(schrift/{f.name}) format("woff2"); }}\n' for f in self.own_font)
+        faces = "".join(f'@font-face {{ font-family: "{FONTS[f.stem][0]}"; font-weight: {FONTS[f.stem][1]}; font-display: swap; '
+                        f'src: url(schrift/{f.name}) format("woff2"); }}\n' for f in self.own_font)
         return faces + (SRC / "style.css").read_text("utf-8")
 
     def stamp(self, file):
@@ -623,7 +621,7 @@ def main():
     if not c["email"] and not c["endpoint"]:
         print("  the message form cannot send yet, it needs contact.email or contact.endpoint")
     if not site.own_font:
-        print("  no src/fonts/ysabeau.woff2:", "this preview loads the font from Google" if args.private else "visitors see a font of their own system")
+        print("  no src/fonts/barlow-*.woff2:", "this preview loads the font from Google" if args.private else "visitors see a font of their own system")
     for w in dict.fromkeys(site.warnings):
         print("  " + w)
     if not site.text["searchable"]:

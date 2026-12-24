@@ -1,6 +1,6 @@
 /* A small journey through nature. One black stage stays in place while the page scrolls, the scroll position is the clock.
    Every photo arrives in its own way: a window opens, down into the fog, light grows out of the dark, wind, a walk to the
-   right through the snow, a lake turns around, a flight through branches, the moon rises, a firefly draws its line.
+   right through the snow, up from a reflection to the shore, a flight through branches, the moon rises, a firefly draws its line.
    Places in the photos are shares of their width and height (0 to 1). Moments are hundredths of a screen height. */
 
 const walk = $("[data-walk]");
@@ -160,8 +160,8 @@ else {
     winter.put(w, x + w * (1 - MELT), low);
   });
 
-  /* 6. a lake in autumn. What looks like the shore is its reflection: the world turns the right way up */
-  const lake = new Layer(photos["see-pavillon"], 1.2), WATER = .545;
+  /* 6. a lake in autumn. First only the water is there, with a pavilion that trembles in it; we look up, and there it stands */
+  const lake = new Layer(photos["see-pavillon"], 1.6), WATER = .545;
   scene(800, FIRE + 34, [lake], el => {
     const water = ripple(lake.el), swap = to => { to.style.width = lake.el.style.width; lake.el.replaceWith(to); lake.el = to; };
     if (water) {
@@ -171,12 +171,9 @@ else {
     }
     return { water, light: plate(el, "light") };
   }, (t, { el, more }) => {
-    const turn = 180 * (1 - smooth(t, 988, 1086)), r = turn * Math.PI / 180, far = smooth(t, 1080, 1136);
-    const reach = Math.hypot(W, H) / 2, safe = Math.max(2 * reach, reach / (1 - WATER) * lake.ratio) * 1.01;
-    const w = mix(safe, Math.max(lake.cover, tallStage() ? H * .92 : 0), far), h = w / lake.ratio, u = .515 * w, v = mix(WATER, .385, far) * h;
+    const up = smooth(t, 940, 1112), far = smooth(t, 1000, 1140), near = tallStage() ? 1.75 : 1.2;
     el.style.transform = `translate3d(${(lakeFrom() - shift(t)).toFixed(1)}px,0,0)`;
-    const x = W / 2 - (Math.cos(r) * u - Math.sin(r) * v), y = H / 2 - (Math.sin(r) * u + Math.cos(r) * v);
-    if (turn) lake.put(w, x, y, turn); else lake.look(w, .515, mix(WATER, .385, far));
+    lake.look(lake.cover * mix(near, 1, far), .515, mix(.8, .385, up));
     more.water?.draw(time);
     expose(more.light, -.8 * smooth(t, FIRE - 14, FIRE + 28));
     return true;

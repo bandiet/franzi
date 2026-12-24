@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Make the small web fonts in src/fonts/ (only needed once, or when the font changes).
 
-    python3 tools/fonts.py <folder with Ysabeau[wght].ttf, Ysabeau-Italic[wght].ttf and OFL.txt>
+    python3 tools/fonts.py <folder with BarlowCondensed-Light.ttf, BarlowCondensed-Regular.ttf, Barlow-Regular.ttf, Barlow-Medium.ttf and OFL.txt>
 
-The three files come from https://github.com/google/fonts/tree/main/ofl/ysabeau (SIL Open Font License).
+The files come from https://github.com/google/fonts, folders ofl/barlowcondensed and ofl/barlow (SIL Open Font License).
+The names of the small files are listed in FONTS in tools/build.py.
 Needs: pip install fonttools brotli
 """
 import shutil
@@ -34,6 +35,6 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     folder = Path(sys.argv[1])
     OUT.mkdir(parents=True, exist_ok=True)
-    small(folder / "Ysabeau[wght].ttf", OUT / "ysabeau.woff2")
-    small(folder / "Ysabeau-Italic[wght].ttf", OUT / "ysabeau-italic.woff2")
-    shutil.copy(folder / "OFL.txt", OUT / "OFL-Ysabeau.txt")
+    for source, target in {"BarlowCondensed-Light": "barlow-condensed-300", "BarlowCondensed-Regular": "barlow-condensed-400", "Barlow-Regular": "barlow-400", "Barlow-Medium": "barlow-500"}.items():
+        small(folder / f"{source}.ttf", OUT / f"{target}.woff2")
+    shutil.copy(folder / "OFL.txt", OUT / "OFL-Barlow.txt")

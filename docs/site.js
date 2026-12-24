@@ -15,6 +15,7 @@ const sharp = () => Math.min(devicePixelRatio || 1, 2);
 
 /* ---------------------------------------------------------------- the engine */
 const view = { y: scrollY, soft: scrollY, w: innerWidth, h: innerHeight, parts: [], measures: [] };
+const phone = CSS.supports("-webkit-touch-callout", "none") && document.body.appendChild(make("i", "probe"));
 const topOf = el => el.getBoundingClientRect().top + scrollY;
 {
   let ticking = false, last = 0;
@@ -38,7 +39,17 @@ const topOf = el => el.getBoundingClientRect().top + scrollY;
   };
   view.measure = () => {
     view.w = root.clientWidth;
-    view.h = innerHeight;
+    view.h = root.clientHeight; // not innerHeight, which changes whenever a phone hides its bars
+    if (phone) { // Safari shows the page behind its bars, but does not count that part: --edge is what is missing at the bottom
+      phone.style.height = "100lvh";
+      const screens = [screen.width, screen.height].sort((a, b) => a - b), high = screens[+(innerHeight > innerWidth)];
+      root.style.setProperty("--edge", `${Math.round(clamp((high - phone.offsetHeight) * .6, 0, 72))}px`);
+      for (const stage of still ? [] : $$(".through__stage, .dance__stage, .walk__stage")) { // see "pin" in the style sheet
+        const from = topOf(stage.parentNode);
+        stage.style.setProperty("--from", `${from}px`);
+        stage.style.setProperty("--to", `${from + stage.parentNode.offsetHeight - stage.offsetHeight}px`);
+      }
+    }
     for (const m of view.measures) m(view);
     view.wake();
   };
@@ -96,6 +107,14 @@ if (hero) {
     img.alt = photo.alt;
     slide.replaceChildren(img);
     slide.photo = photo.jpg;
+    slide.sky = skyOf(img);
+  };
+  const skyOf = img => { // the colour at the top edge of the photo: a phone shows it behind the clock, and the photo melts into it
+    const canvas = make("canvas"), pen = canvas.getContext("2d", { willReadFrequently: true });
+    canvas.width = 24; canvas.height = 2;
+    pen.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight * .05, 0, 0, 24, 2);
+    const data = pen.getImageData(0, 0, 24, 2).data;
+    return [0, 1, 2].map(c => data.reduce((sum, v, i) => sum + (i % 4 === c ? v : 0), 0) / 48 * .72);
   };
   const zoom = (slide, from, to, duration, easing) => {
     if (!still) slide.firstChild?.animate([{ transform: `scale(${from})` }, { transform: `scale(${to})` }], { duration, easing, fill: "both" });
@@ -108,12 +127,14 @@ if (hero) {
     slide.classList.add("is-on");
     zoom(slide, ...(next % 2 ? [1, 1.09] : [1.09, 1]), 13000, "linear");
     now = next;
+    paintSky(slide.sky);
     await pause(3100);
     old.classList.remove("is-under");
   };
   (async () => {
     await fill(slides[0], progress).catch(() => {});
     slides[0].classList.add("is-on", "is-first");
+    paintSky(slides[0].sky);
     ready();
     zoom(slides[0], 1.16, 1, 9000, "cubic-bezier(.14, .62, .24, 1)");
     while (!still && slides.length > 1) {
@@ -130,18 +151,20 @@ if (hero) {
   view.measures.push(() => { height = hero.clientHeight; });
   view.parts.push(v => {
     if (v.soft > height * 1.2) return;
-    hero.style.setProperty("--out", part(v.soft, 0, height * .85).toFixed(3));
-    if (!still) box.style.transform = `translate3d(0,${(v.soft * .24).toFixed(1)}px,0)`;
+    if (still) return;
+    hero.melt = Math.min(v.soft * 1.1, height * .5); // its lower part melts into the wall below
+    hero.style.setProperty("--melt", `${hero.melt.toFixed(1)}px`);
+    box.style.transform = `translate3d(0,${(v.soft * .24).toFixed(1)}px,0)`;
   });
 }
 
 /* ---------------------------------------------------------------- frames: the photo moves behind its window */
 {
-  const frames = still ? [] : $$("[data-move]").map(el => ({ el, img: $("img", el), way: el.dataset.move }));
+  const frames = still ? [] : $$("[data-move]").map(el => ({ el, img: $("img", el) }));
   view.measures.push(() => {
     for (const f of frames) {
       const r = f.el.getBoundingClientRect();
-      f.top = r.top + scrollY; f.w = r.width; f.h = r.height;
+      f.top = r.top + scrollY; f.h = r.height;
     }
   });
   view.parts.push(v => {
@@ -149,8 +172,7 @@ if (hero) {
       const top = f.top - v.soft;
       if (top > v.h * 1.25 || top + f.h < -v.h * .25) continue;
       const p = clamp((top + f.h / 2 - v.h / 2) / ((v.h + f.h) / 2), -1, 1);
-      const x = f.way === "pan" ? p * f.w * .12 : 0, y = f.way === "pan" ? 0 : (f.way === "up" ? -p : p) * f.h * .088;
-      f.img.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+      f.img.style.transform = `translate3d(0,${(-p * f.h * .088).toFixed(1)}px,0)`;
     }
   });
   const films = new IntersectionObserver(list => {
@@ -159,43 +181,135 @@ if (hero) {
   if (!still) for (const film of $$("[data-film]")) films.observe(film);
 }
 
-/* words dissolve, line by line, before they reach the name at the top */
-{
-  const words = $$(".work > h2, .head > *, .quote, .shop > h2, .product__text").map(el => ({ el }));
-  view.measures.push(() => { for (const w of words) { w.top = topOf(w.el); w.h = w.el.offsetHeight; } });
-  view.parts.push(v => {
-    for (const w of words) {
-      const cut = v.y + 62 - w.top, on = cut > -38 && cut < w.h + 40;
-      if (on || w.on) w.el.style.maskImage = on ? `linear-gradient(transparent ${cut.toFixed(1)}px, #000 ${(cut + 38).toFixed(1)}px)` : "";
-      w.on = on;
+/* ---------------------------------------------------------------- the walls: every part of the start page has its own colour, the light changes in between */
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const walls = $$("[data-ground]").map(el => ({ el, now: rgb(el.dataset.ground), wish: rgb(el.dataset.ground) }));
+const sky = { now: [0, 0, 0], wish: [0, 0, 0] }; // above and behind the start photo
+const paintWall = (el, hex) => { const w = walls.find(w => w.el === el); w.wish = rgb(hex); view.wake(); };
+const paintSky = colour => { sky.wish = colour ?? [0, 0, 0]; view.wake(); };
+if (walls.length) {
+  const meta = $("meta[name=theme-color]");
+  view.measures.push(() => { for (const w of walls) w.top = topOf(w.el); });
+  view.parts.push((v, time, dt) => {
+    let colour, busy = false;
+    for (const w of [sky, ...walls]) {
+      if (w.now.some((c, i) => Math.abs(c - w.wish[i]) > .5)) { // another start photo, or another month in the calendar
+        w.now = w.now.map((c, i) => mix(c, w.wish[i], 1 - Math.exp(-dt / (w === sky ? 900 : 380))));
+        busy = true;
+      }
+      if (w === sky) { colour = w.now; continue; }
+      const light = ease(part(v.soft + v.h - w.top, v.h * .2, v.h * .7));
+      colour = colour.map((c, i) => mix(c, w.now[i], light));
     }
+    const text = `rgb(${colour.map(Math.round)})`;
+    if (text === view.wall) return busy;
+    view.day = colour[1] > 135;
+    meta.content = view.wall = text;
+    if (!view.cover) root.style.backgroundColor = text; // the ground itself, so a phone shows it behind its own bars too
+    root.classList.toggle("is-day", view.day);
+    return busy;
   });
 }
 
-/* ---------------------------------------------------------------- shop: it gets light, products side by side */
+/* ---------------------------------------------------------------- three words: they lie on the start photo, stop at the top, and the one of the part you are in is its heading */
+const nav = $("[data-words]");
+if (nav && !still) {
+  const words = $$("a", nav).map(el => ({ el, target: document.getElementById(el.hash.slice(1)) }));
+  const BASE = .9; // where the letters stand, as a share of their size
+  let pad, row, gap, big, compact, small, stop, dock, photos = [], texts = [];
+  view.measures.push(v => {
+    const css = getComputedStyle(nav);
+    pad = parseFloat(getComputedStyle($(".work")).paddingLeft);
+    stop = parseFloat(css.top); row = parseFloat(css.fontSize);
+    dock = hero.offsetHeight + parseFloat(css.marginTop) - stop;
+    big = parseFloat(getComputedStyle(words[0].el).fontSize);
+    compact = clamp(v.w * .021, 23, 31); small = clamp(v.w * .0125, 15, 18);
+    for (const w of words) { w.wide = w.el.offsetWidth / big; w.top = topOf(w.target); }
+    gap = Math.min(v.w * .045, 72, (v.w - pad * 2 - words.reduce((sum, w) => sum + w.wide * row, 0)) / 2);
+    const place = (el, more) => { const r = el.getBoundingClientRect(); return { el, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, ...more }; };
+    photos = $$(".tile .frame, .shootings .frame, .cal__sheets").map(el => place(el, { ink: "#fff" }));
+    photos.push(...$$(".story").map(el => place(el, { ink: "#15141d" })));
+    texts = $$(".tile__name, .head p, .story__bars, .story__cards, .product__text > *, .turn").map(el => place(el));
+  });
+  view.parts.push(v => {
+    const docked = ease(part(v.soft, dock * .3, dock)), at = v.soft;
+    // how much a word is the heading (now), and how much of it is shown large
+    const enter = words.map((w, i) => (i ? ease(part(at, w.top - v.h * .5, w.top - v.h * .12)) : 1));
+    words.forEach((w, i) => {
+      w.now = enter[i] * (1 - (enter[i + 1] ?? 0));
+      const large = (i ? ease(part(at, w.top - v.h * .42, w.top - v.h * .02)) : 1) * (1 - ease(part(at, w.top + 4, w.top + 4 + (big - compact) * 1.35)));
+      w.size = mix(row, mix(small, compact, w.now) + (big - compact) * large, docked);
+    });
+    const space = mix(gap, Math.max(14, compact * .85), docked), base = BASE * Math.max(...words.map(w => w.size));
+    const total = words.reduce((sum, w) => sum + w.wide * w.size, space * 2), y0 = Math.max(stop, stop + dock - v.y);
+    let x = mix((v.w - total) / 2, pad, docked), lowest = 0;
+    for (const w of words) {
+      const k = w.size / big, y = base - BASE * w.size, wide = w.wide * w.size;
+      w.el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${k.toFixed(4)})`;
+      w.el.style.setProperty("--hit", `${(-13 / k).toFixed(1)}px ${(-space / 2 / k).toFixed(1)}px`);
+      // the colour: what lies on a photo is white, letter by letter
+      const under = photos.filter(p => p.x < x + wide && p.x + p.w > x && p.y - v.y < y0 + y + w.size && p.y + p.h - v.y > y0 + y);
+      if (hero.offsetHeight - v.y > y0 + y) under.push({ x: 0, y: 0, w: v.w, h: hero.offsetHeight - (hero.melt ?? 0) * .5, ink: "#fff" });
+      const key = under.length ? under.map(p => [p.ink, (p.x - x) / k, (p.y - v.y - y0 - y) / k, p.w / k, p.h / k].map(n => (n.toFixed ? n.toFixed(1) : n))) : [];
+      const style = w.el.style;
+      style.backgroundImage = [...key.map(p => `linear-gradient(${p[0]},${p[0]})`), "linear-gradient(var(--ink),var(--ink))"].join();
+      style.backgroundPosition = [...key.map(p => `${p[1]}px ${p[2]}px`), "0 0"].join();
+      style.backgroundSize = [...key.map(p => `${p[3]}px ${p[4]}px`), "100% 100%"].join();
+      const lit = under.some(p => p.ink === "#fff" && p.x < x + wide * .5 && p.x + p.w > x + wide * .5 && p.y + p.h - v.y > y0 + y + w.size && p.y - v.y < y0 + y + w.size * .5);
+      style.setProperty("--shade", lit ? .7 : 0);
+      style.opacity = mix(1, mix(lit ? .95 : .66, 1, w.now), docked).toFixed(3);
+      if (w.now > .5 && docked > .5) w.el.setAttribute("aria-current", "true"); else w.el.removeAttribute("aria-current");
+      x += wide + space;
+      lowest = Math.max(lowest, y0 + y + w.size);
+    }
+    // text that passes under the words dissolves before it reaches them
+    for (const t of texts) {
+      const cut = v.y + lowest + 2 - t.y, on = t.x < x - space && docked > .5 && cut > -30 && cut < t.h + 30;
+      if (on || t.on) t.el.style.maskImage = on ? `linear-gradient(transparent ${cut.toFixed(1)}px, #000 ${(cut + 30).toFixed(1)}px)` : "";
+      t.on = on;
+    }
+  });
+  document.fonts?.ready.then(view.measure);
+}
+
+/* ---------------------------------------------------------------- quotes: one gives way to the next, like a story */
+for (const box of $$("[data-story]")) {
+  const bars = $$(".story__bars i", box), cards = $$(".quote", box);
+  let now = 0, down = 0;
+  const show = n => {
+    now = (n + cards.length) % cards.length;
+    bars.forEach((b, i) => { b.classList.toggle("is-done", i < now); b.classList.toggle("is-on", i === now); });
+    cards.forEach((c, i) => c.classList.toggle("is-on", i === now));
+  };
+  show(0);
+  box.classList.add("is-idle");
+  new IntersectionObserver(([x]) => box.classList.toggle("is-idle", !x.isIntersecting), { threshold: .5 }).observe(box);
+  box.addEventListener("animationend", e => { if (e.target === bars[now]) show(now + 1); });
+  box.addEventListener("pointerdown", e => { down = e.timeStamp; box.classList.add("is-held"); }); // hold it to read on
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) box.addEventListener(type, () => box.classList.remove("is-held"));
+  for (const b of $$("[data-step]", box)) b.addEventListener("click", e => {
+    if (e.detail && e.timeStamp - down > 450) return; // it was held, not tapped
+    const next = now + +b.dataset.step;
+    if (next >= 0) show(next); else { bars[0].classList.remove("is-on"); box.offsetWidth; show(0); }
+  });
+}
+
+/* ---------------------------------------------------------------- shop: products side by side */
 const shop = $("[data-shop]");
 if (shop) {
-  const ground = make("div", "ground"), head = $(".top"), meta = $("meta[name=theme-color]"), shelf = $("[data-shelf]", shop), products = $$(".product", shelf);
-  document.body.prepend(ground);
-  let top = 0, shown = 0;
-  const wall = colour => { for (const el of [ground, head]) el.style.setProperty("--wall", colour); };
-  wall(shop.dataset.wall);
-  view.measures.push(() => { top = topOf(shop); });
-  view.parts.push(v => {
-    const light = ease(part(v.soft + v.h - top, v.h * .2, v.h * .7)), day = light > .55;
-    ground.style.opacity = light.toFixed(3);
-    head.style.setProperty("--day", part(light, .96, 1).toFixed(3));
-    if (root.classList.toggle("is-day", day) !== (meta.content !== "#000000")) meta.content = day ? shop.dataset.wall : "#000000";
-  });
+  const shelf = $("[data-shelf]", shop), products = $$(".product", shelf), ways = $$("[data-go]", shop);
+  const wall = colour => paintWall(shop, colour);
+  let shown = 0;
 
   const go = (i, focus) => {
     shown = clamp(i, 0, products.length - 1);
     shelf.style.transform = shown ? `translateX(${-100 * shown}%)` : "";
     products.forEach((p, n) => { p.inert = n !== shown; });
-    wall(products[shown].wall ?? shop.dataset.wall);
-    if (focus) $("[data-go]", products[shown])?.focus({ preventScroll: true });
+    ways.forEach((b, n) => { b.hidden = n === shown; b.classList.toggle("is-back", n < shown); });
+    wall(products[shown].wall ?? shop.dataset.ground);
+    if (focus) ways.find(b => !b.hidden)?.focus({ preventScroll: true });
   };
-  for (const a of $$("[data-go]", shelf)) a.addEventListener("click", e => { e.preventDefault(); go(+a.dataset.go, true); });
+  ways.forEach((b, n) => b.addEventListener("click", () => go(n, true)));
   const wish = products.findIndex(p => location.hash === `#${p.id}`);
   go(Math.max(0, wish));
   if (wish >= 0) requestAnimationFrame(() => shop.scrollIntoView({ behavior: "instant" }));
@@ -389,7 +503,7 @@ for (const box of $$("[data-through]")) {
   });
 }
 
-/* two columns that pass each other, and photos of the same moment as a little film under your finger */
+/* two columns that pass each other */
 if (!still) for (const box of $$("[data-columns]")) {
   const columns = $$("[data-column]", box);
   let top, h;
@@ -400,34 +514,43 @@ if (!still) for (const box of $$("[data-columns]")) {
     for (const c of columns) c.style.transform = `translate3d(0,${(p * v.h * .15 * (c.dataset.column === "up" ? 1 : -1)).toFixed(1)}px,0)`;
   });
 }
-for (const box of $$("[data-flick]")) {
-  const shots = $$("picture", box), stage = $(".flick__stage", box);
-  shots[0].classList.add("is-on");
-  if (still) continue;
-  new IntersectionObserver(([x], me) => { if (x.isIntersecting) { me.disconnect(); for (const s of shots) $("img", s).loading = "eager"; } }, { rootMargin: "120% 0px" }).observe(box);
-  let top, way, now = 0, since = 0;
-  view.measures.push(() => { top = topOf(box); way = box.offsetHeight - stage.clientHeight; });
-  view.parts.push((v, time) => {
-    const wish = Math.min(shots.length - 1, Math.floor(part(v.soft, top, top + way) * shots.length));
-    if (wish === now) return false;
-    if (time - since < 340) return true; // never more than three changes a second
-    shots[now].classList.remove("is-on");
-    shots[now = wish].classList.add("is-on");
-    since = time;
-    return false;
+/* the fire dance: a long row in the dark that moves along sideways while the page scrolls, the photo in the middle glows */
+if (!still) for (const box of $$("[data-dance]")) {
+  const stage = $(".dance__stage", box), line = $(".dance__line", box), shots = $$("figure", box);
+  new IntersectionObserver(([x], me) => { if (x.isIntersecting) { me.disconnect(); for (const s of shots) $("img", s).loading = "eager"; } }, { rootMargin: "150% 0px" }).observe(box);
+  let top, way, h, middle = [];
+  view.measures.push(() => { h = stage.clientHeight; top = topOf(box); way = box.offsetHeight - h; middle = shots.map(s => s.offsetLeft + s.offsetWidth / 2); });
+  view.parts.push(v => {
+    if (v.soft < top - h || v.soft > top + way + h) return;
+    // it is already moving when it comes in and still when it leaves
+    const t = (v.soft - top + h * .45) / (way + h * .9), step = middle[1] - middle[0], at = mix(middle[0] - step * .5, middle.at(-1) + step * .5, t);
+    line.style.transform = `translate3d(${(v.w / 2 - at).toFixed(1)}px,0,0)`;
+    shots.forEach((s, i) => {
+      const far = clamp(Math.abs(middle[i] - at) / step, 0, 2), glow = Math.exp(-1.5 * far * far);
+      s.style.opacity = mix(.16, 1, glow).toFixed(3);
+      s.style.transform = `scale(${mix(.86, 1, glow).toFixed(4)})`;
+    });
   });
 }
 
 /* ---------------------------------------------------------------- menu and contact */
 const menu = $("#menu"), contact = $("#kontakt");
+const behind = () => { // the colour behind the bars of a phone, while something covers the page
+  view.cover = menu?.classList.contains("is-open") ? "#000" : contact?.classList.contains("is-open") && contact.offsetWidth >= view.w ? "#f6f3ee" : "";
+  root.style.backgroundColor = view.cover || view.wall || "";
+};
 const openDialog = dialog => {
+  dialog.tabIndex = -1;
   dialog.showModal();
+  dialog.focus({ preventScroll: true }); // not the first button, which would light up
   dialog.getBoundingClientRect(); // start the transition from outside the screen
   dialog.classList.add("is-open");
+  behind();
 };
 const closeDialog = async dialog => {
   if (!dialog?.classList.contains("is-open")) return;
   dialog.classList.remove("is-open");
+  behind();
   if (dialog === contact) root.classList.remove("is-asking");
   await pause(still ? 0 : dialog === contact ? 720 : 380);
   if (!dialog.classList.contains("is-open")) dialog.close();
@@ -499,7 +622,7 @@ for (const a of $$("[data-back]")) a.addEventListener("click", e => {
 });
 if (document.body.classList.contains("is-index")) for (const a of $$('a[href^="./#"], a[href^="#"]')) a.addEventListener("click", e => {
   const target = document.getElementById(a.hash.slice(1));
-  if (!target || a.dataset.go) return;
+  if (!target) return;
   e.preventDefault();
   requestAnimationFrame(() => target.scrollIntoView({ behavior: still ? "instant" : "smooth" }));
 });

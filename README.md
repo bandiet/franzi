@@ -6,13 +6,15 @@ A static site without a framework, cookies, trackers or anything loaded from oth
 
 ## The design idea
 
-**A dark room in which only the photos shine.** One photo at a time, as large as possible, white words, and hardly any controls. Only the shop is in daylight, because its things will hang on a wall.
+**White and black walls in turn, on which only the photos shine.** As large as possible, few words, and hardly any controls. The light changes while you scroll from one part to the next.
+
+**Three words are everything there is to steer.** Fotos, Shootings and Shop lie on the first photo, move up with it and stop at the top of the screen. The word of the part you are in grows into its heading, the other two stay small and take you there. Each letter is white where a photo is behind it and takes the colour that suits the wall elsewhere (`src/site.js`, "three words").
 
 | Page | What happens there |
 | --- | --- |
-| `index.html` | A black screen with a loading bar, then one large photo that slowly gives way to the next. Below it: three tiles (Arbeiten), example photos with a few quotes (Shootings), and the Shop |
+| `index.html` | A black screen with a loading bar, then one large photo that slowly gives way to the next. Below it: three tiles (Fotos), example photos with quotes in a box that change like a story on Instagram (Shootings), and the Shop |
 | `natur.html` | A walk through nature in ten photos and films. Every step moves in its own way |
-| `portraets.html`, `events.html` | Open in the middle of a photo, scrolling leads through it. Then the other photos |
+| `portraets.html`, `events.html` | Open in the middle of a photo, scrolling leads through it. Then the other photos. On the events page the fire dance moves past in one long row |
 | `impressum.html` | Impressum and Datenschutz on one page |
 | `404.html` | For addresses that do not exist |
 
@@ -64,9 +66,9 @@ Then open <http://localhost:8822>. The first build encodes all photos and takes 
 
 1. Save it as `photos/NAME.jpg`, 2880 pixels wide or more is ideal.
 2. Add it to `content/photos.json` with `alt` and `focus` (`[0.5, 0.5]` is the middle).
-3. Add it to a `wall` in `content/site.json`. `place` is its spot: `left`, `right`, `small`, `tall`, `high`, `wide`, `shift` or `full`.
+3. Add it to a `wall` in `content/site.json`. `place` is its spot: `left`, `right`, `high`, `wide`, `shift` or `full`.
 
-**Quotes:** under `quotes` in `site.json`. An invented one has `"placeholder": true` and is marked on the page. The build refuses to open the site for search engines while there is one.
+**Quotes:** under `quotes` in `site.json`. `{"quotes": [...], "place": "box"}` in the wall of the shootings puts them in the box, one bar for each. Three to five work best. An invented one has `"placeholder": true` and is marked on the page. The build refuses to open the site for search engines while there is one.
 
 **Next year's calendar:** change `title`, `year`, `cover` and `months` in `site.json`. Weekdays and the public holidays in Baden-Württemberg are calculated.
 
@@ -79,6 +81,10 @@ Then open <http://localhost:8822>. The first build encodes all photos and takes 
 - The first scene and the wide view of Freiburg on the start page were put together from the frames of her own videos.
 - The forest, the burning sky and the moon are taken apart into layers, so that they can move against each other. The sky behind the moon is filled in.
 - The flying seeds are cut out of her film of the dandelion. The snowflakes are drawn.
+
+## Phones
+
+On an iPhone the photos go on behind the bars of Safari. Two things make that work, both explained in `src/style.css`: `--full` is a little higher than what Safari calls the full screen, and photos that stay in place are held by the scroll position (`pin`) instead of `position: sticky`, because Safari paints a plain strip under sticky things. The strips themselves take the colour of the page background, which `src/site.js` keeps up to date. Test changes there in Safari in the iOS Simulator, a small browser window on a computer does not show any of this.
 
 ## The message form
 
@@ -124,4 +130,4 @@ Any other web space works too: upload the content of `docs/`.
 
 All photos and films © Franziska Adriana, all rights reserved. They may not be used without her permission.
 
-The font is Ysabeau by Christian Thalmann, under the SIL Open Font License. `tools/fonts.py` makes the small versions for the site.
+The fonts are Barlow and Barlow Condensed by Jeremy Tribby, under the SIL Open Font License. `tools/fonts.py` makes the small versions for the site. Without them in `src/fonts/` the public site uses a font of the visitor's own system, only the local preview asks Google for them.

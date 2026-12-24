@@ -42,8 +42,8 @@
     ],
     "links": [
       [
-        "Arbeiten",
-        "#arbeiten"
+        "Fotos",
+        "#fotos"
       ],
       [
         "Shootings",
@@ -56,25 +56,22 @@
     ]
   },
   "work": {
-    "title": "Arbeiten",
+    "title": "Fotos",
     "tiles": [
       {
         "title": "Natur",
         "page": "natur",
-        "photo": "wolken-panorama",
-        "move": "pan"
+        "photo": "wolken-panorama"
       },
       {
         "title": "Porträts",
         "page": "portraets",
-        "photo": "mensch-wald",
-        "move": "down"
+        "photo": "nacht-regen"
       },
       {
         "title": "Events",
         "page": "events",
-        "photo": "feuer-bogen",
-        "move": "up"
+        "photo": "feuer-bogen"
       }
     ]
   },
@@ -92,23 +89,17 @@
         "place": "right"
       },
       {
-        "quote": "ruhe"
-      },
-      {
-        "film": "saxophon",
-        "place": "tall"
-      },
-      {
-        "photo": "feuer-fackel",
-        "place": "small"
-      },
-      {
         "photo": "aussicht",
         "place": "full"
       },
       {
-        "quote": "auge",
-        "place": "beside"
+        "quotes": [
+          "auge",
+          "nebelmeer",
+          "ruhe",
+          "magisch"
+        ],
+        "place": "box"
       },
       {
         "photo": "cafe",
@@ -121,24 +112,25 @@
       {
         "photo": "hochzeit",
         "place": "shift"
-      },
-      {
-        "quote": "freiburg"
       }
     ]
   },
   "quotes": {
+    "auge": {
+      "text": "Du hast einfach immer das perfekte Auge, um solch schöne Momente einzufangen.",
+      "from": "Lokalverein Innenstadt Freiburg, auf Instagram"
+    },
+    "nebelmeer": {
+      "text": "Erinnert mich ein bisschen an das Gemälde: der Wanderer über dem Nebelmeer. Ganz tolle Stimmung.",
+      "from": "Kommentar auf Instagram"
+    },
     "ruhe": {
       "text": "Franzi hat mir sofort die Nervosität genommen, und sie hat ein perfektes Auge für den richtigen Blickwinkel.",
       "from": "Platzhalter für ein echtes Zitat",
       "placeholder": true
     },
-    "auge": {
-      "text": "Du hast einfach immer das perfekte Auge, um solch schöne Momente einzufangen.",
-      "from": "Lokalverein Innenstadt Freiburg, auf Instagram"
-    },
-    "freiburg": {
-      "text": "In deinen Bildern wird ja sogar Freiburg schön.",
+    "magisch": {
+      "text": "Diese Aussicht ist einfach magisch! Die Pastellfarben in der blauen Stunde sind perfekt eingefangen, trotz des eisigen Windes.",
       "from": "Kommentar auf Instagram"
     }
   },
@@ -194,7 +186,11 @@
   "form": {
     "title": "Schreib Franziska",
     "photo": "spiegel",
-    "crop": [0.31, 0.375, 0.38],
+    "crop": [
+      0.31,
+      0.375,
+      0.38
+    ],
     "text": "Franziska Adriana fotografiert in Freiburg und Umgebung: Menschen, Feste und die Landschaft vor der Haustür.",
     "chat": "Auf Instagram schreiben",
     "message": "Deine Nachricht",
@@ -203,7 +199,7 @@
   },
   "portraits": {
     "title": "Porträts",
-    "open": "mensch-wald",
+    "open": "nacht-regen",
     "fire": [
       "feuer-kraft",
       "feuer-lachen",
@@ -238,7 +234,7 @@
         "place": "left"
       },
       {
-        "photo": "nacht-regen",
+        "photo": "mensch-wald",
         "place": "right"
       }
     ],
@@ -255,11 +251,6 @@
       "feuertanz-5",
       "feuertanz-6"
     ],
-    "bridge": [
-      "bruecke-1",
-      "bruecke-2",
-      "bruecke-3"
-    ],
     "wall": [
       {
         "photo": "feuer-handstand",
@@ -270,8 +261,12 @@
         "place": "high"
       },
       {
+        "photo": "bruecke-2",
+        "place": "full"
+      },
+      {
         "photo": "saxophon",
-        "place": "shift"
+        "place": "right"
       },
       {
         "photo": "hochzeit",
