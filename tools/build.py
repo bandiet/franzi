@@ -301,8 +301,8 @@ class Site:
             f'{self.picture(x["photo"], self.cover(x["photo"], ("31vw", "74vh"), ("92vw", "27vh")), alt="")}</span>'
             f'<span class="tile__name">{esc(x["title"])}</span></a></li>' for x in t["work"]["tiles"])
         s = t["shootings"]
-        # The three words lie on the start photo, stop at the top of the screen and become the heading of the part below them, see src/site.js.
-        # The headings in the sections are for screen readers, and for everybody when nothing moves.
+        # The three words lie on the start photo, stop at the top of the screen and show which part you are in, see src/site.js.
+        # The headings of Fotos and Shop are for screen readers, and for everybody when nothing moves.
         body = f'''
 <section class="hero" id="start" data-hero>
   <div class="hero__slides">{"".join(slides)}</div>

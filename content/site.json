@@ -76,7 +76,7 @@
     ]
   },
   "shootings": {
-    "title": "Shootings",
+    "title": "Shooting mit Franziska",
     "text": "Porträts, Paare, Familien, Hochzeiten und Feste, in Freiburg und Umgebung.",
     "action": "Shooting anfragen",
     "wall": [
@@ -87,10 +87,6 @@
       {
         "photo": "mensch-goldlicht",
         "place": "right"
-      },
-      {
-        "photo": "aussicht",
-        "place": "full"
       },
       {
         "quotes": [
@@ -104,10 +100,6 @@
       {
         "photo": "cafe",
         "place": "right"
-      },
-      {
-        "photo": "nebel-paar",
-        "place": "wide"
       },
       {
         "photo": "hochzeit",

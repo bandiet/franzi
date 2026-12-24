@@ -11,13 +11,10 @@
   --gap: clamp(.75rem, 1.6vw, 1.75rem);
   --glide: cubic-bezier(.22, .75, .2, 1);
   --full: 100vh;
-  --big: clamp(2.5rem, min(5.6vw, 9.8vh), 5.5rem); /* the heading at the top of the start page */
   --panel: min(100vw, max(46vw, 32rem), 44rem);
 }
 @supports (height: 100lvh) { :root { --full: calc(100lvh + var(--edge, 0px)); } } /* --edge: see src/site.js, only on iPhone and iPad */
 .probe { position: fixed; top: 0; width: 0; visibility: hidden; pointer-events: none; }
-
-@media (max-aspect-ratio: 1/1) { :root { --big: clamp(2.5rem, min(12.5vw, 9.8vh), 5.5rem); } }
 
 @view-transition { navigation: auto; }
 ::view-transition-group(root) { animation-duration: .45s; }
@@ -101,7 +98,7 @@ html:not(.js) :is(.burger, .skip[data-still], .turn) { display: none; }
 .ready:not(.still) { scroll-behavior: smooth; } /* not before: a link straight to the shop should not run past everything */
 .hero::before { content: ""; position: absolute; z-index: 2; inset: 45% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / .5)); pointer-events: none; }
 
-/* ------------------------------------------------------------ three words: first on the start photo, then the heading of the part you are in */
+/* ------------------------------------------------------------ three words: first on the start photo, then small at the top of the screen */
 
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #fff; }
 @property --shade { syntax: "<number>"; inherits: true; initial-value: 0; }
@@ -110,16 +107,16 @@ html:not(.js) :is(.burger, .skip[data-still], .turn) { display: none; }
 .words a { pointer-events: auto; text-decoration: none; text-shadow: 0 0 1.5rem rgb(0 0 0 / .4); }
 .js:not(.still) .words { position: sticky; top: max(.75rem, env(safe-area-inset-top)); }
 /* a word is painted: white where a photo is behind it, elsewhere in the colour that suits the wall */
-.js:not(.still) .words a { position: absolute; left: 0; top: 0; font-size: var(--big); white-space: nowrap; transform-origin: 0 0; text-shadow: none; color: transparent; background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 .05em rgb(0 0 0 / var(--shade, 0))) drop-shadow(0 0 .35em rgb(0 0 0 / var(--shade, 0))); transition: --ink .3s, --shade .3s; }
+.js:not(.still) .words a { position: absolute; left: 0; top: 0; white-space: nowrap; transform-origin: 0 0; text-shadow: none; color: transparent; background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 .05em rgb(0 0 0 / var(--shade, 0))) drop-shadow(0 0 .35em rgb(0 0 0 / var(--shade, 0))); transition: --ink .3s, --shade .3s; }
 .js.is-day:not(.still) .words a { --ink: #15141d; }
 .js:not(.still) .words a::after { content: ""; position: absolute; inset: var(--hit, 0); }
-.js:not(.still) :is(.work, .shootings, .shop) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.js:not(.still) :is(.work, .shop) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (hover: hover) { .words a { transition: opacity .35s; } .words ul:hover a:not(:hover) { opacity: .6 !important; } }
 
 /* ------------------------------------------------------------ work: three windows, not quite in line */
 
 html:not(.js) :is(.work, .shop) { background: var(--wall); }
-.work { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; padding: clamp(6.25rem, 15svh, 8.5rem) var(--pad) clamp(2.5rem, 7svh, 4.5rem); color: var(--dark); }
+.work { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; padding: clamp(4.5rem, 10svh, 6rem) var(--pad) clamp(2.5rem, 7svh, 4.5rem); color: var(--dark); }
 .tiles { --step: clamp(2.5rem, 8.5svh, 5.5rem); flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }
 .still .tiles, html:not(.js) .tiles { margin-top: 2rem; }
 .tiles li:nth-child(1) { margin-bottom: var(--step); }
@@ -135,7 +132,7 @@ html:not(.js) :is(.work, .shop) { background: var(--wall); }
   .tile:hover .tile__name { transform: translateX(.4rem); }
 }
 @media (max-aspect-ratio: 1/1) {
-  .work { padding-top: calc(var(--big) + 3.2rem); }
+  .work { padding-top: 4.25rem; }
   .tiles { grid-template-columns: 1fr; gap: 1rem; }
   .tiles li:nth-child(n) { margin-block: 0; }
   .tiles li:nth-child(1) { margin-inline: calc(var(--pad) * -1) 13vw; }
@@ -172,26 +169,25 @@ html:not(.js) :is(.work, .shop) { background: var(--wall); }
 /* ------------------------------------------------------------ shootings */
 
 .shootings { position: relative; z-index: 1; padding: clamp(4rem, 10svh, 7rem) 0 clamp(2.5rem, 8svh, 5rem); } /* above the shop, where sheets of the calendar fly up */
-.shootings .head { padding-bottom: clamp(2rem, 4vw, 3.5rem); }
+.shootings .head { padding-bottom: clamp(1.75rem, 3vw, 3rem); }
+.shootings h2 { font-size: clamp(1.75rem, min(3.4vw, 7svh), 3.25rem); line-height: 1; }
 .js:not(.still) .shootings { padding-top: 0; }
-.js:not(.still) .shootings .head { align-items: start; min-height: clamp(8rem, 21svh, 11rem); padding-top: 1.6rem; }
+.js:not(.still) .shootings .head { padding-top: clamp(5rem, 12svh, 7rem); }
 .shootings .wall { row-gap: clamp(1.75rem, 3vw, 3.25rem); }
 .shootings .at-left + .at-right { margin-top: 7vw; }
-.shootings .at-wide { grid-column: 1 / 11; }
 .at-box { grid-column: 1 / 7; align-self: center; aspect-ratio: 1; margin-right: 3vw; }
 .at-box + .at-right { grid-column: 7 / 12; }
 /* the button waits at the bottom of the screen while the photos pass, and leaves with the last one */
 .stay { position: sticky; z-index: 4; bottom: max(clamp(1.25rem, 4.5svh, 2.75rem), env(safe-area-inset-bottom)); display: grid; justify-items: center; margin-top: clamp(1.75rem, 3vw, 3.25rem); pointer-events: none; }
 .stay .pill { pointer-events: auto; min-height: 3.75rem; padding-inline: 2.5rem; box-shadow: 0 .5rem 2.5rem rgb(0 0 0 / .45); }
-.js:not(.still) .shootings .head p { transition: opacity .45s; }
-.js.is-day:not(.still) .shootings .head p { opacity: 0; }
+.js:not(.still) .shootings .head > * { transition: opacity .45s; }
+.js.is-day:not(.still) .shootings .head > * { opacity: 0; }
 .js:not(.still) .stay { transition: opacity .45s, visibility .45s; }
 .js.is-day:not(.still) .stay:not(:focus-within) { opacity: 0; visibility: hidden; } /* it comes when the wall has turned black */
 @media (max-aspect-ratio: 1/1) {
-  .js:not(.still) .shootings .head { min-height: 0; padding-top: calc(var(--big) + 3.2rem); }
+  .js:not(.still) .shootings .head { padding-top: 5rem; }
   .shootings .at-left + .at-right { margin-top: 0; }
   .shootings .wall { row-gap: 1.25rem; }
-  .shootings .at-wide { grid-column: 1 / 7; }
   .at-box, .at-box + .at-right { grid-column: 1 / 7; aspect-ratio: auto; margin: 0; }
   .at-box { min-height: 88vw; }
   .at-box + .at-right { aspect-ratio: 3 / 4; margin-left: 13vw; margin-right: calc(var(--pad) * -1); }
@@ -220,7 +216,7 @@ html:not(.js) .story button { display: none; }
 
 /* ------------------------------------------------------------ shop: it gets light, and the wall takes the colour of the month */
 
-.shop { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; padding: clamp(5.5rem, 12svh, 8rem) 0 clamp(1rem, 3svh, 2rem); color: var(--dark); overflow-x: clip; }
+.shop { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; padding: clamp(4.5rem, 10svh, 6.5rem) 0 clamp(1rem, 3svh, 2rem); color: var(--dark); overflow-x: clip; }
 :is(html:not(.js), .still) .shop > h2 { padding-inline: var(--pad); }
 .shop h3 { font-size: clamp(2rem, min(3.4vw, 7svh), 3.25rem); }
 .product { position: relative; display: grid; grid-template-columns: 5fr 7fr; align-items: center; gap: 2rem var(--gap); padding: 2rem var(--pad); }
@@ -240,10 +236,10 @@ html:not(.js) .story button { display: none; }
 .js .product { flex: 0 0 100%; padding-block: .75rem 0; }
 
 @media (max-aspect-ratio: 1/1) {
-  .shop { padding-top: calc(var(--big) + 2.2rem); }
+  .shop { padding-top: 3.25rem; }
   .turn { order: -1; }
   .shop > h2 { order: -2; }
-  .product { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 2.25rem; padding-top: 2.5rem; }
+  .product { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 1.75rem; padding-top: 2.5rem; }
   .product--calendar .product__show { order: 0; }
   .js .product, .js .product--cards { padding: 1.25rem var(--pad) 1.5rem; }
   .product__text { max-width: none; padding: 0; }
@@ -329,7 +325,7 @@ html:not(.js) .wire { display: none; }
 html:not(.js) .line, .still .line { overflow-x: auto; }
 
 @media (max-aspect-ratio: 1/1) {
-  .cal { --w: min(74vw, 45svh, 34rem); }
+  .cal { --w: min(68vw, 45svh, 34rem); }
   .line { --ch: min(42svh, 84vw); }
   .js .product--cards { align-content: center; }
   .product--cards .product__text { grid-template-columns: minmax(0, 1fr); row-gap: 0; }

@@ -8,7 +8,7 @@ A static site without a framework, cookies, trackers or anything loaded from oth
 
 **White and black walls in turn, on which only the photos shine.** As large as possible, few words, and hardly any controls. The light changes while you scroll from one part to the next.
 
-**Three words are everything there is to steer.** Fotos, Shootings and Shop lie on the first photo, move up with it and stop at the top of the screen. The word of the part you are in grows into its heading, the other two stay small and take you there. Each letter is white where a photo is behind it and takes the colour that suits the wall elsewhere (`src/site.js`, "three words").
+**Three words are everything there is to steer.** Fotos, Shootings and Shop lie on the first photo, move up with it and stop at the top of the screen. The word of the part you are in is a little larger, the other two take you there. Their size does not change otherwise, so that the top of the screen stays calm. Only the shootings have a title of their own. Each letter is white where a photo is behind it and takes the colour that suits the wall elsewhere (`src/site.js`, "three words").
 
 | Page | What happens there |
 | --- | --- |

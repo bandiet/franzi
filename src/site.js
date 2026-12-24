@@ -211,40 +211,37 @@ if (walls.length) {
   });
 }
 
-/* ---------------------------------------------------------------- three words: they lie on the start photo, stop at the top, and the one of the part you are in is its heading */
+/* ---------------------------------------------------------------- three words: they lie on the start photo, stop at the top, and the one of the part you are in is a little larger */
 const nav = $("[data-words]");
 if (nav && !still) {
   const words = $$("a", nav).map(el => ({ el, target: document.getElementById(el.hash.slice(1)) }));
   const BASE = .9; // where the letters stand, as a share of their size
-  let pad, row, gap, big, compact, small, stop, dock, photos = [], texts = [];
+  let pad, row, gap, now, small, stop, dock, photos = [], texts = [];
   view.measures.push(v => {
     const css = getComputedStyle(nav);
     pad = parseFloat(getComputedStyle($(".work")).paddingLeft);
     stop = parseFloat(css.top); row = parseFloat(css.fontSize);
     dock = hero.offsetHeight + parseFloat(css.marginTop) - stop;
-    big = parseFloat(getComputedStyle(words[0].el).fontSize);
-    compact = clamp(v.w * .021, 23, 31); small = clamp(v.w * .0125, 15, 18);
-    for (const w of words) { w.wide = w.el.offsetWidth / big; w.top = topOf(w.target); }
+    now = clamp(v.w * .021, 23, 31); small = clamp(v.w * .0125, 15, 18);
+    for (const w of words) { w.wide = w.el.offsetWidth / row; w.top = topOf(w.target); }
     gap = Math.min(v.w * .045, 72, (v.w - pad * 2 - words.reduce((sum, w) => sum + w.wide * row, 0)) / 2);
     const place = (el, more) => { const r = el.getBoundingClientRect(); return { el, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, ...more }; };
     photos = $$(".tile .frame, .shootings .frame, .cal__sheets").map(el => place(el, { ink: "#fff" }));
     photos.push(...$$(".story").map(el => place(el, { ink: "#15141d" })));
-    texts = $$(".tile__name, .head p, .story__bars, .story__cards, .product__text > *, .turn").map(el => place(el));
+    texts = $$(".tile__name, .head > *, .story__bars, .story__cards, .product__text > *, .turn").map(el => place(el));
   });
   view.parts.push(v => {
     const docked = ease(part(v.soft, dock * .3, dock)), at = v.soft;
-    // how much a word is the heading (now), and how much of it is shown large
     const enter = words.map((w, i) => (i ? ease(part(at, w.top - v.h * .5, w.top - v.h * .12)) : 1));
     words.forEach((w, i) => {
       w.now = enter[i] * (1 - (enter[i + 1] ?? 0));
-      const large = (i ? ease(part(at, w.top - v.h * .42, w.top - v.h * .02)) : 1) * (1 - ease(part(at, w.top + 4, w.top + 4 + (big - compact) * 1.35)));
-      w.size = mix(row, mix(small, compact, w.now) + (big - compact) * large, docked);
+      w.size = mix(row, mix(small, now, w.now), docked);
     });
-    const space = mix(gap, Math.max(14, compact * .85), docked), base = BASE * Math.max(...words.map(w => w.size));
+    const space = mix(gap, Math.max(14, now * .85), docked), base = BASE * Math.max(...words.map(w => w.size));
     const total = words.reduce((sum, w) => sum + w.wide * w.size, space * 2), y0 = Math.max(stop, stop + dock - v.y);
     let x = mix((v.w - total) / 2, pad, docked), lowest = 0;
     for (const w of words) {
-      const k = w.size / big, y = base - BASE * w.size, wide = w.wide * w.size;
+      const k = w.size / row, y = base - BASE * w.size, wide = w.wide * w.size;
       w.el.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${k.toFixed(4)})`;
       w.el.style.setProperty("--hit", `${(-13 / k).toFixed(1)}px ${(-space / 2 / k).toFixed(1)}px`);
       // the colour: what lies on a photo is white, letter by letter
